@@ -142,10 +142,34 @@ export class LanePhysics {
     return this.pins.filter((p) => this.isUp(p)).length;
   }
 
+  standingMask() {
+    return this.pins.map((p) => (this.isUp(p) ? 1 : 0));
+  }
+
+  /** Kompakte Lage von Kugel und Pins (für die anderen Bildschirme). */
+  snapshot() {
+    const r = (v) => Math.round(v * 10000) / 10000;
+    const body = (b) => [b.position.x, b.position.y, b.position.z, b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w].map(r);
+    return { b: body(this.ball), p: this.pins.map((p) => (p.active ? body(p.body) : 0)) };
+  }
+
+  /** Lage aus snapshot() übernehmen, ohne zu simulieren. */
+  applySnapshot(s) {
+    const set = (b, a) => { b.position.set(a[0], a[1], a[2]); b.quaternion.set(a[3], a[4], a[5], a[6]); };
+    if (s.b) set(this.ball, s.b);
+    (s.p || []).forEach((a, i) => {
+      const p = this.pins[i];
+      if (!p) return;
+      if (a) { if (!p.active) { p.active = true; this.setPinInWorld(p, true); } set(p.body, a); }
+      else if (p.active) { p.active = false; this.setPinInWorld(p, false); }
+    });
+  }
+
   /** Umgefallene Pins abräumen, stehende wieder gerade hinstellen (wie die Pinmaschine). */
-  sweep() {
-    for (const p of this.pins) {
-      if (this.isUp(p)) this.placeUpright(p, p.body.position.x, p.body.position.z);
+  sweep(mask) {
+    for (const [i, p] of this.pins.entries()) {
+      const up = mask ? !!mask[i] && p.active : this.isUp(p);
+      if (up) this.placeUpright(p, p.body.position.x, p.body.position.z);
       else { p.active = false; this.setPinInWorld(p, false); }
     }
   }

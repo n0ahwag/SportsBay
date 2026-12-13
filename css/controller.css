@@ -107,3 +107,4 @@ dialog .sensbox { margin-bottom: 8px; }
 .switch input:checked + i::after { transform: translateX(18px); }
 .switch input:disabled + i { opacity: 0.4; }
 dialog #sensorInfo { padding-top: 12px; border-top: 1px solid var(--border); }
+.note.center { text-align: center; }

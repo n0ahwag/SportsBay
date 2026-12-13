@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>SportsBay Bowling</title>
+<title>SportsBay</title>
 <meta name="theme-color" content="#0d0b1a">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='7' fill='%23ff5f6d'/><path fill='white' transform='translate(4.2 3.6) scale(.65)' d='M12 1.8c1.6 0 2.5 1.3 2.5 3 0 1.3-.6 2.2-.9 3.1-.2.6.2 1.2.7 2 .9 1.4 2 3.2 2 5.8 0 3.3-1.6 5.8-2.3 6.6-.3.3-.6.5-1 .5H11c-.4 0-.7-.2-1-.5-.7-.8-2.3-3.3-2.3-6.6 0-2.6 1.1-4.4 2-5.8.5-.8.9-1.4.7-2-.3-.9-.9-1.8-.9-3.1 0-1.7.9-3 2.5-3z'/></svg>">
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
@@ -28,38 +28,90 @@
 </div>
 
 <div id="topbar" class="hidden">
-  <button id="qrMiniBtn" class="icon-btn wide" title="QR-Code zum Beitreten"><i data-icon="qr"></i><span id="roomMini">····</span></button>
+  <button id="qrMiniBtn" class="icon-btn wide" title="QR-Code für Handys"><i data-icon="qr"></i><span class="phone-code">····</span></button>
   <button id="soundBtn" class="icon-btn" title="Ton"></button>
   <button id="fsBtn" class="icon-btn" title="Vollbild"><i data-icon="expand"></i></button>
+  <button id="exitBtn" class="icon-btn" title="Spiel verlassen"><i data-icon="exit"></i></button>
   <div id="qrMini" class="qr-pop hidden">
-    <div class="qr-pop-code"></div>
-    <div class="qr-pop-text">Zum Mitspielen scannen</div>
+    <div class="qr-target"></div>
+    <div class="qr-pop-text">Handy verbinden</div>
   </div>
 </div>
 
-<!-- Lobby -->
-<section id="lobby" class="overlay">
-  <div class="lobby">
+<!-- Start -->
+<section id="home" class="overlay">
+  <div class="lobby home">
     <header class="lobby-head">
       <div class="brand brand-lg"><span class="mark" data-pin></span><span>Sports<b>Bay</b></span></div>
-      <div class="mode"><span class="eyebrow">Spiel</span><span class="mode-name">Bowling</span></div>
+      <button class="account-chip" data-account></button>
+    </header>
+
+    <div class="home-hero">
+      <h1>Wie wollt ihr spielen?</h1>
+      <p>Dein Handy ist der Controller. Spielt zusammen vor einem Bildschirm oder online mit Freunden an anderen Orten.</p>
+    </div>
+
+    <div class="game-row">
+      <span class="eyebrow">Spiel</span>
+      <div class="game-pick">
+        <button class="game-card on" data-game="bowling"><span class="game-ico" data-pin></span><span><b>Bowling</b><small>1–8 Spieler</small></span></button>
+        <div class="game-card soon"><span class="game-ico ghost"><i data-icon="plus"></i></span><span><b>Weitere Spiele</b><small>folgen bald</small></span></div>
+      </div>
+    </div>
+
+    <div class="mode-grid">
+      <button id="playLocal" class="mode-card">
+        <span class="mode-ico"><i data-icon="monitor"></i></span>
+        <span class="mode-text">
+          <b>Lokal spielen</b>
+          <span>Alle vor einem Bildschirm. Jeder verbindet sein Handy per QR-Code.</span>
+          <small><i data-icon="users"></i>1–4 Spieler</small>
+        </span>
+        <i data-icon="right" class="go"></i>
+      </button>
+      <button id="playOnline" class="mode-card online">
+        <span class="mode-ico"><i data-icon="globe"></i></span>
+        <span class="mode-text">
+          <b>Online spielen</b>
+          <span>Mit Freunden an anderen Orten. Jeder Ort braucht einen Bildschirm, jeder Spieler ein Handy.</span>
+          <small><i data-icon="users"></i>bis 8 Spieler · bis 4 pro Bildschirm</small>
+        </span>
+        <i data-icon="right" class="go"></i>
+      </button>
+    </div>
+
+    <footer class="home-foot">
+      <button class="link" data-privacy>Datenschutz</button>
+    </footer>
+  </div>
+</section>
+
+<!-- Lokale Lobby -->
+<section id="lobby" class="overlay hidden">
+  <div class="lobby">
+    <header class="lobby-head">
+      <div class="head-left">
+        <button class="icon-btn" data-home title="Zurück"><i data-icon="left"></i></button>
+        <div class="head-title"><span class="eyebrow">Lokal · Bowling</span><h1>Spieler verbinden</h1></div>
+      </div>
+      <button class="account-chip" data-account></button>
     </header>
 
     <div class="lobby-grid">
       <section class="panel join">
         <div class="panel-head"><h2>Mitspielen</h2></div>
-        <div class="qr-card"><div id="qr" class="qr"><div class="spinner"></div></div></div>
+        <div class="qr-card"><div class="qr qr-target"><div class="spinner"></div></div></div>
         <div class="room">
           <span class="eyebrow">Raumcode</span>
-          <span id="roomCode" class="room-code">····</span>
-          <span class="url" id="joinUrl"></span>
+          <span class="room-code phone-code">····</span>
+          <span class="url join-url"></span>
         </div>
         <ol class="steps">
           <li><span>1</span>QR-Code mit der Handy-Kamera scannen</li>
           <li><span>2</span>Namen eingeben und Bewegung erlauben</li>
           <li><span>3</span>Zum Bildschirm zeigen, Knopf halten, schwingen</li>
         </ol>
-        <p id="joinStatus" class="status-line">Verbinde mit dem Vermittlungsdienst …</p>
+        <p class="status-line join-status">Verbinde mit dem Vermittlungsdienst …</p>
       </section>
 
       <section class="panel players">
@@ -77,8 +129,116 @@
           </div>
         </div>
         <div class="actions">
-          <button id="guestBtn" class="btn btn-secondary"><i data-icon="plus"></i>Spieler ohne Handy</button>
+          <button class="btn btn-secondary guest-btn"><i data-icon="plus"></i>Spieler ohne Handy</button>
           <button id="startBtn" class="btn btn-primary" disabled>Spiel starten<i data-icon="right"></i></button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<!-- Online: Lobby erstellen oder beitreten -->
+<section id="online" class="overlay hidden">
+  <div class="lobby">
+    <header class="lobby-head">
+      <div class="head-left">
+        <button class="icon-btn" data-home title="Zurück"><i data-icon="left"></i></button>
+        <div class="head-title"><span class="eyebrow">Online · Bowling</span><h1>Lobby finden</h1></div>
+      </div>
+      <button class="account-chip" data-account></button>
+    </header>
+
+    <div class="online-grid">
+      <section class="panel create">
+        <div class="panel-head"><h2>Neue Lobby</h2></div>
+        <label class="field">
+          <span class="field-label">Name der Lobby</span>
+          <input id="lobbyName" class="input" maxlength="32" autocomplete="off" placeholder="z. B. Freitagsbowling">
+        </label>
+        <div class="field">
+          <span class="field-label">Sichtbarkeit</span>
+          <div class="seg" id="visSeg"><button data-v="public">Öffentlich</button><button data-v="private">Privat</button></div>
+          <span class="field-hint" id="visHint"></span>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <span class="field-label">Frames</span>
+            <div class="seg" id="framesSeg"><button data-v="10">10</button><button data-v="5">5</button></div>
+          </div>
+          <div class="field">
+            <span class="field-label">Max. Spieler</span>
+            <div class="seg" id="maxSeg"><button data-v="2">2</button><button data-v="4">4</button><button data-v="6">6</button><button data-v="8">8</button></div>
+          </div>
+        </div>
+        <button id="createBtn" class="btn btn-primary btn-block">Lobby erstellen<i data-icon="right"></i></button>
+
+        <div class="divider"><span>oder mit Code beitreten</span></div>
+        <div class="code-row">
+          <input id="codeInput" class="input code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE">
+          <button id="codeBtn" class="btn btn-secondary">Beitreten</button>
+        </div>
+        <p id="onlineErr" class="form-msg"></p>
+      </section>
+
+      <section class="panel browse">
+        <div class="panel-head">
+          <h2>Offene Lobbys</h2>
+          <button id="refreshLobbies" class="icon-btn" title="Aktualisieren"><i data-icon="refresh"></i></button>
+        </div>
+        <ul id="lobbyList" class="lobby-list"></ul>
+      </section>
+    </div>
+  </div>
+</section>
+
+<!-- Online: Warteraum -->
+<section id="room" class="overlay hidden">
+  <div class="lobby">
+    <header class="lobby-head">
+      <div class="head-left">
+        <button id="leaveRoomBtn" class="icon-btn" title="Lobby verlassen"><i data-icon="left"></i></button>
+        <div class="head-title"><span class="eyebrow" id="roomEyebrow">Online-Lobby</span><h1 id="roomTitle">Lobby</h1></div>
+      </div>
+      <div class="invite">
+        <div class="invite-code"><span class="eyebrow">Lobby-Code</span><span id="lobbyCode" class="code-text">·····</span></div>
+        <button id="copyInvite" class="btn btn-secondary btn-sm"><i data-icon="link"></i>Einladen</button>
+      </div>
+    </header>
+
+    <div class="lobby-grid">
+      <section class="panel join">
+        <div class="panel-head"><h2>Dein Bildschirm</h2><span class="count" id="myCount">0 / 4</span></div>
+        <div class="pair">
+          <div class="qr-card sm"><div class="qr qr-target"><div class="spinner"></div></div></div>
+          <div class="pair-text">
+            <span class="eyebrow">Handy-Code</span>
+            <span class="room-code sm phone-code">····</span>
+            <span class="pair-hint">QR-Code mit dem Handy scannen. Jedes Handy wird ein Spieler an diesem Bildschirm.</span>
+          </div>
+        </div>
+        <ul id="mySlots" class="slots compact"></ul>
+        <div class="actions">
+          <button class="btn btn-secondary guest-btn"><i data-icon="plus"></i>Spieler ohne Handy</button>
+        </div>
+        <p class="status-line join-status"></p>
+      </section>
+
+      <section class="panel players">
+        <div class="panel-head"><h2>Alle Spieler</h2><span id="onlineCount" class="count">0 / 8</span></div>
+        <ul id="screenList" class="screen-list"></ul>
+        <div class="room-settings">
+          <div class="setting">
+            <div><div class="setting-name">Länge</div><div class="setting-desc" id="framesDesc"></div></div>
+            <div class="seg host-only" id="roomFramesSeg"><button data-v="10">10 Frames</button><button data-v="5">5 Frames</button></div>
+          </div>
+          <div class="setting">
+            <div><div class="setting-name">Sichtbarkeit</div><div class="setting-desc" id="visDesc"></div></div>
+            <div class="seg host-only" id="roomVisSeg"><button data-v="public">Öffentlich</button><button data-v="private">Privat</button></div>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="roomStartBtn" class="btn btn-primary" disabled>Spiel starten<i data-icon="right"></i></button>
+          <div id="roomWait" class="wait-note hidden"><span class="spinner sm"></span>Warte, bis der Gastgeber startet</div>
         </div>
       </section>
     </div>
@@ -91,13 +251,57 @@
     <span class="eyebrow">Endstand</span>
     <h1 id="winnerLine">Spiel vorbei</h1>
     <ol id="ranking" class="ranking"></ol>
-    <div class="actions">
+    <div class="actions" id="resultActions">
       <button id="lobbyBtn" class="btn btn-secondary"><i data-icon="users"></i>Spieler ändern</button>
       <button id="againBtn" class="btn btn-primary"><i data-icon="refresh"></i>Nochmal spielen</button>
+    </div>
+    <div class="actions hidden" id="resultWait">
+      <div class="wait-note"><span class="spinner sm"></span>Der Gastgeber entscheidet, wie es weitergeht</div>
     </div>
   </div>
 </section>
 
-<script type="module" src="js/host.js"></script>
+<!-- Konto -->
+<dialog id="accountDlg" class="dlg">
+  <div class="dlg-head">
+    <h2>Dein Profil</h2>
+    <button class="icon-btn" data-close title="Schließen"><i data-icon="close"></i></button>
+  </div>
+  <div class="profile">
+    <span class="avatar lg" id="accAvatar"></span>
+    <div><div class="profile-name" id="accName"></div><div class="profile-sub" id="accSub"></div></div>
+  </div>
+  <label class="field" id="guestNameField">
+    <span class="field-label">Name dieses Bildschirms</span>
+    <input id="guestName" class="input" maxlength="24" autocomplete="off" placeholder="z. B. Wohnzimmer oder Noah">
+    <span class="field-hint">Wird in Online-Lobbys angezeigt.</span>
+  </label>
+  <div id="googleBox">
+    <button id="googleBtn" class="btn btn-google btn-block"><span data-google></span>Mit Google anmelden</button>
+    <p class="fine">Freiwillig. Damit behältst du dein Profil auf all deinen Geräten. Gespeichert werden nur Name und Profilbild, keine E-Mail-Adresse.</p>
+  </div>
+  <button id="signOutBtn" class="btn btn-secondary btn-block hidden"><i data-icon="logout"></i>Abmelden</button>
+  <p id="accErr" class="form-msg"></p>
+</dialog>
+
+<!-- Datenschutz -->
+<dialog id="privacyDlg" class="dlg wide">
+  <div class="dlg-head">
+    <h2>Datenschutz</h2>
+    <button class="icon-btn" data-close title="Schließen"><i data-icon="close"></i></button>
+  </div>
+  <div class="prose">
+    <p><b>Lokal spielen:</b> Handy und Bildschirm verbinden sich direkt miteinander. Für den Verbindungsaufbau wird kurz der Dienst PeerJS (0.peerjs.com) genutzt. Es werden keine Konten angelegt und keine Spielstände gespeichert.</p>
+    <p><b>Online spielen:</b> Für Lobbys nutzen wir Google Firebase (Rechenzentrum in Belgien). Gespeichert werden eine zufällige Kennung, der Name des Bildschirms, die Spielernamen und der Spielstand der Lobby. Die Bildschirme verbinden sich für das Live-Bild direkt miteinander; dafür wird ein Google-STUN-Server genutzt.</p>
+    <p><b>Google-Anmeldung (freiwillig):</b> Gespeichert werden dein Anzeigename und dein Profilbild, keine E-Mail-Adresse. Abmelden kannst du dich jederzeit unter „Dein Profil“.</p>
+    <p><b>Bewegungssensoren:</b> Die Daten des Handys werden nur zur Steuerung an deinen Bildschirm geschickt und nicht gespeichert.</p>
+    <p><b>Lokaler Speicher:</b> Einstellungen wie Name, Ton und Empfindlichkeit werden nur in deinem Browser gespeichert.</p>
+    <p><b>Verantwortlich:</b> <span id="privacyOwner">Name und Kontaktadresse hier eintragen</span></p>
+  </div>
+</dialog>
+
+<div id="toast" class="toast hidden"></div>
+
+<script type="module" src="js/app.js"></script>
 </body>
 </html>

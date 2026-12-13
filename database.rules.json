@@ -1,0 +1,105 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "users": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['name'])",
+        "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "photo": { ".validate": "newData.isString() && newData.val().length <= 500" },
+        "seen": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "publicLobbies": {
+      ".read": "auth != null",
+      "$code": {
+        ".write": "auth != null && root.child('lobbies/' + $code + '/meta/host').isString() && root.child('lobbies/' + $code + '/meta/host').val().beginsWith(auth.uid + '_')",
+        ".validate": "newData.hasChildren(['name', 'count', 'max', 'status', 'updated'])",
+        "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "host": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "count": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 8" },
+        "max": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 8" },
+        "game": { ".validate": "newData.isString() && newData.val().length <= 20" },
+        "status": { ".validate": "newData.val() === 'open' || newData.val() === 'playing' || newData.val() === 'over'" },
+        "frames": { ".validate": "newData.val() === 5 || newData.val() === 10" },
+        "updated": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "lobbies": {
+      "$code": {
+        ".read": "auth != null",
+
+        "meta": {
+          ".write": "auth != null && (!data.exists() ? newData.child('host').isString() && newData.child('host').val().beginsWith(auth.uid + '_') : (data.child('host').val().beginsWith(auth.uid + '_') || (!root.child('lobbies/' + $code + '/screens/' + data.child('host').val()).exists() && newData.child('host').isString() && newData.child('host').val().beginsWith(auth.uid + '_') && root.child('lobbies/' + $code + '/screens/' + newData.child('host').val()).exists())))",
+          ".validate": "newData.hasChildren(['name', 'host', 'visibility', 'frames', 'max', 'status'])",
+          "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+          "host": { ".validate": "newData.isString() && newData.val().length <= 80" },
+          "visibility": { ".validate": "newData.val() === 'public' || newData.val() === 'private'" },
+          "game": { ".validate": "newData.val() === 'bowling'" },
+          "frames": { ".validate": "newData.val() === 5 || newData.val() === 10" },
+          "max": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 8" },
+          "status": { ".validate": "newData.val() === 'open' || newData.val() === 'playing' || newData.val() === 'over'" },
+          "created": { ".validate": "newData.isNumber()" },
+          "$other": { ".validate": false }
+        },
+
+        "screens": {
+          "$sid": {
+            ".write": "auth != null && root.child('lobbies/' + $code + '/meta').exists() && ($sid.beginsWith(auth.uid + '_') || (!newData.exists() && root.child('lobbies/' + $code + '/meta/host').val().beginsWith(auth.uid + '_')))",
+            ".validate": "newData.hasChildren(['uid', 'name']) && newData.child('uid').val() === auth.uid",
+            "uid": { ".validate": "newData.isString()" },
+            "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "photo": { ".validate": "newData.isString() && newData.val().length <= 500" },
+            "joined": { ".validate": "newData.isNumber()" },
+            "players": {
+              "$pid": {
+                ".validate": "$pid.length <= 12 && newData.hasChildren(['name'])",
+                "name": { ".validate": "newData.isString() && newData.val().length <= 20" },
+                "phone": { ".validate": "newData.isBoolean()" },
+                "connected": { ".validate": "newData.isBoolean()" },
+                "order": { ".validate": "newData.isNumber()" },
+                "$other": { ".validate": false }
+              }
+            },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "game": {
+          ".write": "auth != null && root.child('lobbies/' + $code + '/meta/host').val().beginsWith(auth.uid + '_')",
+          "rolls": {
+            "$pid": {
+              "$i": {
+                ".write": "auth != null && !data.exists() && root.child('lobbies/' + $code + '/game/info/players/' + $pid + '/sid').isString() && root.child('lobbies/' + $code + '/game/info/players/' + $pid + '/sid').val().beginsWith(auth.uid + '_')",
+                ".validate": "newData.hasChildren(['k']) && newData.child('k').isNumber() && newData.child('k').val() >= 0 && newData.child('k').val() <= 10 && $i.length <= 2"
+              }
+            }
+          }
+        },
+
+        "stream": {
+          "$sid": {
+            ".write": "auth != null && $sid.beginsWith(auth.uid + '_')"
+          }
+        }
+      }
+    },
+
+    "signal": {
+      "$to": {
+        ".read": "auth != null && $to.beginsWith(auth.uid + '_')",
+        "$msg": {
+          ".write": "auth != null && ((newData.exists() && newData.child('from').isString() && newData.child('from').val().beginsWith(auth.uid + '_')) || (!newData.exists() && $to.beginsWith(auth.uid + '_')))",
+          ".validate": "newData.hasChildren(['from', 'type', 'sdp']) && newData.child('sdp').isString() && newData.child('sdp').val().length < 20000 && (newData.child('type').val() === 'offer' || newData.child('type').val() === 'answer')"
+        }
+      }
+    }
+  }
+}

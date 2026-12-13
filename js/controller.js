@@ -159,6 +159,11 @@ function render() {
     show('sLobby');
     $('#lobbyList').innerHTML = s.players.map((p) =>
       `<li><span class="avatar sm" style="--c:${p.color}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}</span>${p.id === s.you.id ? '<span class="tag">Du</span>' : ''}${p.phone ? '' : `<span class="chip">${icon('mouse')}</span>`}</li>`).join('');
+    $('#startBtn').classList.toggle('hidden', !s.canStart);
+    $('#startNote').classList.toggle('hidden', !!s.canStart);
+    $('#startNote').textContent = s.online
+      ? `Online-Lobby „${s.online.name}“: Der Gastgeber startet das Spiel.`
+      : 'Am Bildschirm „Lokal spielen“ wählen, dann kannst du hier starten.';
     setThrowZone(true, 'practice');
     return;
   }
@@ -168,6 +173,10 @@ function render() {
     $('#overTitle').textContent = r.length > 1 ? `${r[0].name} gewinnt!` : r.length ? `${r[0].total} Punkte` : 'Spiel vorbei';
     $('#rank').innerHTML = r.map((p, i) =>
       `<li><span class="pos">${i + 1}</span><span class="avatar sm" style="--c:${p.color}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}</span><span class="pts">${p.total}</span></li>`).join('');
+    $('#againBtn').classList.toggle('hidden', !s.canStart);
+    $('#lobbyBtn').classList.toggle('hidden', !s.canStart);
+    $('#lobbyBtn').innerHTML = `${icon('users')}${s.online ? 'Zur Lobby' : 'Spieler ändern'}`;
+    $('#overNote').classList.toggle('hidden', !!s.canStart);
     setThrowZone(false);
     return;
   }
@@ -184,7 +193,7 @@ function render() {
   } else if (g.turn) {
     banner.innerHTML = g.phase === 'over' ? '<span class="eyebrow">Spiel</span><div class="title">Fertig</div>'
       : mine ? `<span class="eyebrow">${esc(g.lastText || 'Dein Wurf')}</span><div class="title">Kugel rollt …</div>`
-        : `<span class="eyebrow">Frame ${g.turn.frame}</span><div class="title">${esc(g.turn.name)} ist dran</div>`;
+        : `<span class="eyebrow">Frame ${g.turn.frame}${g.turn.local === false ? " · anderer Bildschirm" : ""}</span><div class="title">${esc(g.turn.name)} ist dran</div>`;
     banner.className = 'banner';
   }
   $('#aim').classList.toggle('hidden', !s.canControl);

@@ -1,5 +1,6 @@
 // Bowling-Zählung für einen Spieler.
 // rolls: flache Liste der umgeworfenen Pins pro Wurf, z. B. [10, 7, 3, 9, 0, ...]
+// n: Anzahl Frames (Standard 10, kurze Variante 5). Der letzte Frame zählt wie der 10. Frame.
 
 function tenthDone(r) {
   return r.length === 3 || (r.length === 2 && r[0] + r[1] < 10);
@@ -9,16 +10,16 @@ function digit(n) {
   return n === 0 ? '-' : String(n);
 }
 
-/** Zerlegt die Würfe in 10 Frames mit Markierungen (X, /, -) und laufender Summe. */
-export function buildFrames(rolls) {
+/** Zerlegt die Würfe in n Frames mit Markierungen (X, /, -) und laufender Summe. */
+export function buildFrames(rolls, n = 10) {
   const frames = [];
   let i = 0;
-  for (let f = 0; f < 10; f++) {
+  for (let f = 0; f < n; f++) {
     if (i >= rolls.length) {
       frames.push({ rolls: [], start: i, kind: 'empty' });
       continue;
     }
-    if (f < 9) {
+    if (f < n - 1) {
       if (rolls[i] === 10) {
         frames.push({ rolls: [10], start: i, kind: 'strike' });
         i += 1;
@@ -81,27 +82,27 @@ function marksFor(fr) {
 }
 
 /** Wo steht der Spieler? frame (0–9), ball (0–2), standing = Pins vor dem nächsten Wurf. */
-export function status(rolls) {
-  const frames = buildFrames(rolls);
-  for (let f = 0; f < 10; f++) {
+export function status(rolls, n = 10) {
+  const frames = buildFrames(rolls, n);
+  for (let f = 0; f < n; f++) {
     const r = frames[f].rolls;
-    if (f < 9) {
+    if (f < n - 1) {
       if (r.length === 0) return { frame: f, ball: 0, standing: 10, done: false };
       if (r.length === 1 && r[0] !== 10) return { frame: f, ball: 1, standing: 10 - r[0], done: false };
     } else {
-      if (r.length === 0) return { frame: 9, ball: 0, standing: 10, done: false };
-      if (r.length === 1) return { frame: 9, ball: 1, standing: r[0] === 10 ? 10 : 10 - r[0], done: false };
+      if (r.length === 0) return { frame: f, ball: 0, standing: 10, done: false };
+      if (r.length === 1) return { frame: f, ball: 1, standing: r[0] === 10 ? 10 : 10 - r[0], done: false };
       if (r.length === 2 && r[0] + r[1] >= 10) {
         const standing = r[0] === 10 && r[1] !== 10 ? 10 - r[1] : 10;
-        return { frame: 9, ball: 2, standing, done: false };
+        return { frame: f, ball: 2, standing, done: false };
       }
     }
   }
-  return { frame: 9, ball: 0, standing: 0, done: true };
+  return { frame: n - 1, ball: 0, standing: 0, done: true };
 }
 
-export function totalScore(rolls) {
-  const frames = buildFrames(rolls);
+export function totalScore(rolls, n = 10) {
+  const frames = buildFrames(rolls, n);
   let last = 0;
   for (const fr of frames) if (fr.score !== null) last = fr.score;
   return last;

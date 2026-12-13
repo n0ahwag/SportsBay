@@ -4,11 +4,13 @@ Sportspiele im Browser, bei denen das **Handy der Controller** ist. Das erste Sp
 
 - Das Spielbild läuft auf dem **Laptop/PC oder iPad** (im Browser).
 - Jedes Handy (iPhone oder Android) scannt einen QR-Code und wird zum Controller. Eine App braucht man nicht.
-- Bis zu 4 Spieler. Spieler ohne Handy spielen per Maus oder Finger direkt am Bildschirm.
+- **Lokal:** bis zu 4 Spieler vor einem Bildschirm. Spieler ohne Handy spielen per Maus oder Finger direkt am Bildschirm.
+- **Online:** bis zu 8 Spieler an mehreren Orten. Jeder Ort hat einen Bildschirm mit bis zu 4 Handys.
+- Konto: als Gast ohne Anmeldung oder freiwillig mit Google.
 
 ## So wird gespielt
 
-1. `index.html` auf dem Laptop/iPad öffnen. Es erscheinen ein QR-Code und ein Raumcode.
+1. `index.html` auf dem Laptop/iPad öffnen und **Lokal spielen** wählen. Es erscheinen ein QR-Code und ein Raumcode.
 2. Den QR-Code mit der Handy-Kamera scannen, den Namen eingeben und auf **Los geht's** tippen.
    Auf dem iPhone fragt Safari, ob die Seite Bewegungen nutzen darf: **Erlauben**.
 3. Im Probeschwung die Steuerung ausprobieren, dann **Spiel starten**.
@@ -32,17 +34,31 @@ Mit den Pfeiltasten links/rechts verschiebst du die Position, mit A/D änderst d
 
 Falls die Kurve in die falsche Richtung geht: am Handy ⚙︎ → **Drall-Richtung umkehren**.
 
+## Online spielen
+
+1. Jeder Ort öffnet SportsBay auf seinem Bildschirm und wählt **Online spielen**.
+2. Einer erstellt eine Lobby (öffentlich oder privat, 10 oder 5 Frames, 2–8 Spieler) und verschickt den **Lobby-Code**
+   oder über **Einladen** einen Link. Öffentliche Lobbys erscheinen bei allen in der Liste **Offene Lobbys**.
+3. Die anderen treten per Liste, Code oder Link bei.
+4. An jedem Bildschirm verbinden sich die Handys über den QR-Code im Bereich **Dein Bildschirm** (wie lokal).
+5. Der Gastgeber startet. Wer dran ist, wirft an seinem eigenen Bildschirm, alle anderen sehen den Wurf live.
+
+Verlässt der Gastgeber die Lobby, übernimmt automatisch der nächste Bildschirm. Verlässt ein Bildschirm ein laufendes Spiel,
+werden seine Spieler übersprungen.
+
 ## Technik
 
 | Teil | Datei |
 | --- | --- |
-| Bildschirm: Lobby, Spieler, Steuerung ohne Handy | `index.html`, `js/host.js`, `css/screen.css` |
+| Bildschirm: Start, Lobbys, Spieler, Steuerung ohne Handy | `index.html`, `js/app.js`, `css/screen.css` |
+| Online: Anmeldung, Lobbys, Direktverbindung zwischen Bildschirmen | `js/online/fb.js`, `session.js`, `mesh.js`, `config.js` |
+| Sicherheitsregeln der Datenbank | `database.rules.json` |
 | Handy-Controller | `controller.html`, `js/controller.js`, `css/controller.css` |
 | Schwungerkennung (Gyroskop und Wischen) | `js/motion.js` |
 | Verbindung Handy ↔ Bildschirm (WebRTC über PeerJS) | `js/net.js` |
 | Bowling: Physik, 3D-Szene, Ablauf, Zählung | `js/bowling/physics.js`, `scene.js`, `game.js`, `score.js` |
 | Sounds (synthetisch, keine Dateien) | `js/sound.js` |
-| Bibliotheken (lokal eingebunden) | `lib/` – three.js, cannon-es, PeerJS, qrcode-generator |
+| Bibliotheken (lokal eingebunden) | `lib/` – three.js, cannon-es, PeerJS, qrcode-generator, Firebase (gebündelt) |
 
 - **Verbindung:** Der Bildschirm meldet sich beim kostenlosen PeerJS-Vermittlungsdienst unter einem Raumcode an.
   Das Handy verbindet sich darüber direkt (WebRTC) mit dem Bildschirm. Die Bewegungsdaten laufen danach direkt zwischen den Geräten.
@@ -52,6 +68,10 @@ Falls die Kurve in die falsche Richtung geht: am Handy ⚙︎ → **Drall-Richtu
   Die Drehung um die senkrechte Achse kurz vor dem Loslassen (Unterarm drehen) ergibt den Drall. Das klappt unabhängig davon, wie das Handy gehalten wird.
 - **Achsen-Erkennung:** iOS und Android liefern `rotationRate` mit unterschiedlicher Achsenzuordnung. Bei jedem Schwung wird geprüft,
   welche Zuordnung zur gemessenen Schwerkraftrichtung passt. Die erkannte Zuordnung wird gespeichert und unter ⚙︎ → Sensor angezeigt.
+- **Online:** Firebase Realtime Database verwaltet Lobbys, Anwesenheit (verschwindet automatisch bei Verbindungsabbruch)
+  und Spielstand. Die Physik rechnet nur der Bildschirm des Werfers. Er schickt das Live-Bild (Kugel und Pins, ca. 30-mal pro Sekunde)
+  direkt per WebRTC an die anderen Bildschirme; klappt keine Direktverbindung, läuft es mit 10 Bildern pro Sekunde über Firebase.
+  Das Ergebnis jedes Wurfs (Pins und Endlage) wird zuverlässig in Firebase gespeichert. Alle Bildschirme zählen damit gleich weiter.
 - **Vorbereitet für die Kamera:** Die Spiele bekommen fertige Ereignisse (Ausholen, Armwinkel, Wurf mit Kraft und Drall)
   statt roher Sensordaten. Kamera-Tracking kann später als weitere Eingabequelle dazukommen.
 
@@ -71,3 +91,14 @@ Dann `http://localhost:8080` öffnen. Am Laptop funktioniert das so. Ein Handy i
 
 Für Tests ohne Internet kann ein eigener PeerJS-Server angegeben werden: `index.html?ph=localhost&pp=9000&ps=0`.
 Der QR-Code gibt diese Einstellung automatisch an das Handy weiter.
+
+Online-Modus lokal testen (mit dem Firebase-Emulator statt dem echten Projekt): `index.html?emu=1`, dazu
+`firebase emulators:start --only auth,database` mit Auth auf Port 9099 und Database auf Port 9010.
+
+## Firebase einrichten
+
+Das Projekt ist in `js/online/config.js` eingetragen. In der Firebase-Konsole muss einmalig eingestellt sein:
+
+1. **Authentication → Anmeldemethode:** „Anonym“ und „Google“ eingeschaltet.
+2. **Authentication → Einstellungen → Autorisierte Domains:** die GitHub-Pages-Domain (z. B. `n0ahwag.github.io`).
+3. **Realtime Database → Regeln:** den Inhalt von `database.rules.json` einfügen und **Veröffentlichen**.

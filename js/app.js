@@ -1,0 +1,756 @@
+// Bildschirm (Laptop/iPad): Start, lokale Lobby, Online-Lobby, Verbindung zu den Handys, Bowling-Spiel.
+import qrcode from '../lib/qrcode.mjs';
+import { HostNet, peerParamsSuffix } from './net.js';
+import { Sound } from './sound.js';
+import { PointerSwing } from './motion.js';
+import { BowlingGame } from './bowling/game.js';
+import { icon, hydrateIcons, PIN_MARK, GOOGLE_MARK } from './icons.js';
+import { loadFirebase, profile, onProfile, setGuestName, signInWithGoogle, signOutGoogle, authErrorText } from './online/fb.js';
+import { OnlineSession, listPublicLobbies, normalizeCode, MAX_PER_SCREEN } from './online/session.js';
+
+hydrateIcons();
+for (const el of document.querySelectorAll('[data-pin]')) el.innerHTML = PIN_MARK;
+for (const el of document.querySelectorAll('[data-google]')) el.outerHTML = GOOGLE_MARK;
+
+const COLORS = ['#ff5a5f', '#2ec4b6', '#ffb400', '#8a6cff', '#4da3ff', '#ff7ac8', '#7bd389', '#ff9f43'];
+const MAX_LOCAL = 4;
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const initial = (name) => (String(name || '').trim()[0] || '?').toUpperCase();
+
+const sound = new Sound();
+let view = 'home'; // home | local | online | room
+let players = []; // Spieler an DIESEM Bildschirm: { id, name, color, clientId|null, connected }
+let mode = 'lobby'; // lobby | game | over
+let online = null; // OnlineSession
+let nextId = 1;
+
+const game = new BowlingGame({
+  container: $('#view'),
+  hud: { root: $('#hud'), scoreboard: $('#scoreboard'), turn: $('#turn'), hint: $('#hint'), big: $('#big'), info: $('#info') },
+  sound,
+  onState: () => {
+    if (game.phase === 'over' && mode === 'game') showResults();
+    broadcast();
+  },
+  onBuzz: (playerId, kind) => {
+    const p = players.find((q) => gid(q) === playerId);
+    if (p?.clientId) net.send(p.clientId, { t: 'buzz', kind });
+  },
+});
+
+/** Spieler-ID im Spiel: online mit Bildschirm-Kennung davor, damit sie überall eindeutig ist. */
+function gid(p) { return online ? `${online.sid}~${p.id}` : p.id; }
+
+// ---------- Ansichten ----------
+
+const OVERLAYS = { home: '#home', local: '#lobby', online: '#online', room: '#room' };
+function show(v) {
+  view = v;
+  for (const [k, sel] of Object.entries(OVERLAYS)) $(sel).classList.toggle('hidden', !(k === v && mode !== 'game'));
+  if (v === 'online') refreshLobbies();
+  broadcast();
+}
+
+let toastTimer;
+function toast(text, kind = '') {
+  const el = $('#toast');
+  el.textContent = text;
+  el.className = `toast show ${kind}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = 'toast hidden'; }, 3800);
+}
+
+// ---------- Handys (Verbindung über PeerJS) ----------
+
+const net = new HostNet({
+  onOpen: (room) => showJoinInfo(room),
+  onJoin: (clientId, hello) => {
+    let p = players.find((q) => q.clientId === clientId);
+    const name = cleanName(hello.name);
+    if (p) {
+      p.connected = true;
+      if (name) p.name = name;
+      game.updatePlayer(gid(p), { name: p.name });
+    } else if (mode !== 'game' && players.length < seatLimit()) {
+      p = addPlayer(name, clientId);
+      sound.jingle('join');
+    }
+    playersChanged();
+  },
+  onLeave: (clientId) => {
+    const p = players.find((q) => q.clientId === clientId);
+    if (p) p.connected = false;
+    playersChanged();
+  },
+  onMessage: (clientId, msg) => handleMessage(clientId, msg),
+  onSignal: (st, err) => setSignal(st, err),
+});
+
+function setSignal(st, err) {
+  if (st === 'online') return; // onOpen zeigt QR-Code und Hinweis
+  for (const el of $$('.join-status')) {
+    el.classList.add('warn');
+    el.textContent = st === 'offline'
+      ? `Vermittlungsdienst für Handys nicht erreichbar${err?.type ? ` (${err.type})` : ''}. Neuer Versuch läuft …`
+      : st === 'reconnecting' ? 'Verbindung zum Vermittlungsdienst unterbrochen, verbinde neu …'
+        : 'Verbinde mit dem Vermittlungsdienst …';
+  }
+}
+
+function controllerUrl(room) {
+  const u = new URL('controller.html', location.href);
+  return `${u.origin}${u.pathname}?r=${room}${peerParamsSuffix()}`;
+}
+
+function showJoinInfo(room) {
+  const url = controllerUrl(room);
+  const qr = qrcode(0, 'M');
+  qr.addData(url);
+  qr.make();
+  const svg = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  for (const el of $$('.qr-target')) el.innerHTML = svg;
+  for (const el of $$('.phone-code')) el.textContent = room;
+  for (const el of $$('.join-url')) { el.textContent = url.replace(/^https?:\/\//, '').replace(/\?.*$/, ''); el.title = url; }
+  const insecure = location.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(location.hostname);
+  for (const el of $$('.join-status')) {
+    el.textContent = insecure ? 'Diese Seite läuft ohne HTTPS. iPhones geben dann keine Bewegungssensoren frei.' : el.closest('#room') ? '' : 'Kein App-Download nötig. Bis zu 4 Spieler.';
+    el.classList.toggle('warn', insecure);
+  }
+}
+
+function cleanName(n) {
+  return String(n || '').replace(/\s+/g, ' ').trim().slice(0, 14);
+}
+
+/** Wie viele Spieler dürfen an diesem Bildschirm sitzen? */
+function seatLimit() {
+  if (!online?.meta) return MAX_LOCAL;
+  const others = online.allPlayers().filter((p) => p.sid !== online.sid).length;
+  return Math.max(0, Math.min(MAX_PER_SCREEN, online.meta.max - others));
+}
+
+function addPlayer(name, clientId) {
+  const used = new Set(players.map((p) => p.color));
+  const color = COLORS.find((c) => !used.has(c)) || COLORS[players.length % COLORS.length];
+  const p = { id: 'p' + nextId++, name: name || `Spieler ${players.length + 1}`, color, clientId, connected: !!clientId, order: Date.now() + nextId };
+  players.push(p);
+  return p;
+}
+
+function playersChanged() {
+  renderLobby();
+  if (online) {
+    online.setLocalPlayers(players.map((p) => ({ id: p.id, name: p.name, phone: !!p.clientId, connected: p.connected, order: p.order })));
+    renderRoom();
+  }
+  broadcast();
+}
+
+function controllingPlayer(clientId) {
+  // Wer darf gerade werfen? Der Spieler am Zug mit eigenem Handy – oder jeder, wenn der Spieler kein (verbundenes) Handy hat.
+  if (mode !== 'game' || !game.cur || game.isRemote) return null;
+  const cur = players.find((p) => gid(p) === game.cur.id);
+  if (!cur) return null;
+  if (clientId === 'local') return !cur.clientId || !cur.connected ? cur : null;
+  if (cur.clientId === clientId) return cur;
+  if (!cur.clientId || !cur.connected) return cur;
+  return null;
+}
+
+function canManage() { return !online || online.isHost; }
+
+function handleMessage(clientId, msg) {
+  const me = players.find((p) => p.clientId === clientId);
+  switch (msg.t) {
+    case 'rename':
+      if (me) { me.name = cleanName(msg.name) || me.name; game.updatePlayer(gid(me), { name: me.name }); playersChanged(); }
+      return;
+    case 'start':
+      if (mode === 'lobby' && canManage()) startGame();
+      return;
+    case 'again':
+      if (mode === 'over' && canManage()) startGame();
+      return;
+    case 'lobby':
+      if (mode === 'over' && canManage()) backToLobby();
+      return;
+  }
+  if (!controllingPlayer(clientId)) return;
+  switch (msg.t) {
+    case 'nudge': game.nudge(msg.kind, Math.sign(msg.dir) || 0); break;
+    case 'swing':
+      if (msg.s === 'start') game.swingStart();
+      else game.swingCancel(msg.reason);
+      break;
+    case 'arm': game.arm(Number(msg.a) || 0); break;
+    case 'throw': {
+      const r = game.throwBall({ power: Number(msg.power) || 0, spin: Number(msg.spin) || 0, dir: Number(msg.dir) || 0, sens: String(msg.sens || 'mid') });
+      if (r) net.send(clientId, { t: 'thrown', ...r });
+      break;
+    }
+  }
+}
+
+function broadcast() {
+  const gs = mode === 'lobby' ? null : game.publicState();
+  net.broadcast((clientId) => {
+    const me = players.find((p) => p.clientId === clientId);
+    return {
+      t: 'state',
+      mode,
+      you: me ? { id: gid(me), name: me.name, color: me.color } : null,
+      canControl: !!controllingPlayer(clientId) && game.phase === 'aim',
+      canStart: canManage() && (view === 'local' || view === 'room' || mode !== 'lobby'),
+      online: online ? { name: online.meta?.name || '', host: online.isHost } : null,
+      players: players.map((p) => ({ id: gid(p), name: p.name, color: p.color, connected: p.connected, phone: !!p.clientId })),
+      game: gs,
+      ranking: mode === 'over' ? game.ranking : null,
+    };
+  });
+  updateLocalControls();
+}
+
+// ---------- Spieler-Liste (lokal und online) ----------
+
+function slotsHtml(limit) {
+  const out = [];
+  for (let i = 0; i < Math.max(limit, players.length); i++) {
+    const p = players[i];
+    if (!p) { out.push('<li class="slot empty"><span class="avatar empty"></span>Freier Platz</li>'); continue; }
+    const st = !p.clientId
+      ? `<span class="chip">${icon('mouse')}Maus oder Finger</span>`
+      : p.connected ? '<span class="chip ok"><span class="dot"></span>Handy verbunden</span>'
+        : '<span class="chip bad"><span class="dot"></span>Handy getrennt</span>';
+    out.push(`<li class="slot"><span class="avatar" style="--c:${p.color}">${esc(initial(p.name))}</span>
+      <div class="slot-main"><span class="nm">${esc(p.name)}</span>${st}</div>
+      ${mode !== 'game' ? `<button class="icon-btn rm" data-rm="${p.id}" title="Entfernen">${icon('close')}</button>` : ''}</li>`);
+  }
+  return out.join('');
+}
+
+function renderLobby() {
+  $('#slots').innerHTML = slotsHtml(MAX_LOCAL);
+  $('#playerCount').textContent = `${players.length} / ${MAX_LOCAL}`;
+  $('#startBtn').disabled = players.length === 0;
+  for (const b of $$('.guest-btn')) b.disabled = players.length >= seatLimit();
+}
+
+for (const list of ['#slots', '#mySlots']) {
+  $(list).addEventListener('click', (e) => {
+    const id = e.target.closest('[data-rm]')?.dataset.rm;
+    if (!id) return;
+    const p = players.find((q) => q.id === id);
+    if (p?.clientId) net.send(p.clientId, { t: 'kicked' });
+    players = players.filter((q) => q.id !== id);
+    playersChanged();
+  });
+}
+
+for (const b of $$('.guest-btn')) {
+  b.addEventListener('click', () => {
+    sound.unlock();
+    if (players.length < seatLimit()) addPlayer(`Gast ${players.filter((p) => !p.clientId).length + 1}`, null);
+    playersChanged();
+  });
+}
+
+$('#startBtn').addEventListener('click', () => { sound.unlock(); startGame(); });
+
+// ---------- Spielablauf ----------
+
+function startGame() {
+  if (online) {
+    if (!online.isHost) return;
+    if (!online.allPlayers().length) { toast('Es ist noch kein Spieler in der Lobby.'); return; }
+    online.startGame(COLORS).catch((e) => toast('Start fehlgeschlagen: ' + e.message, 'bad'));
+    return; // Start kommt für alle über Firebase (startOnlineGame)
+  }
+  if (players.length === 0) return;
+  mode = 'game';
+  hideOverlays();
+  game.start(players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !p.clientId })), { frames: 10 });
+  renderLobby();
+  broadcast();
+}
+
+function hideOverlays() {
+  for (const sel of Object.values(OVERLAYS)) $(sel).classList.add('hidden');
+  $('#results').classList.add('hidden');
+  $('#topbar').classList.remove('hidden');
+}
+
+function startOnlineGame(g) {
+  const list = (g.order || []).map((pid) => {
+    const p = g.players?.[pid] || {};
+    return { id: pid, name: p.name || 'Spieler', color: p.color || COLORS[0], guest: !p.phone, local: p.sid === online.sid };
+  });
+  // Farben der eigenen Spieler übernehmen (für die Handys)
+  for (const p of players) {
+    const gp = g.players?.[gid(p)];
+    if (gp) p.color = gp.color;
+  }
+  mode = 'game';
+  hideOverlays();
+  game.start(list, {
+    frames: g.frames,
+    sync: {
+      publish: (m) => online?.publish(m),
+      roll: (pid, i, k, snap, gutter) => online?.roll(pid, i, k, snap, gutter),
+    },
+  });
+  renderLobby();
+  broadcast();
+}
+
+function showResults() {
+  mode = 'over';
+  const r = game.ranking;
+  $('#winnerLine').textContent = r.length > 1 ? `${r[0].name} gewinnt!` : `${r[0].total} Punkte`;
+  $('#ranking').innerHTML = r.map((p, i) =>
+    `<li class="${p.gone ? 'gone' : ''}"><span class="pos">${i + 1}</span><span class="avatar sm" style="--c:${p.color}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}${p.gone ? ' <small>(ausgestiegen)</small>' : ''}</span><span class="pts">${p.total}</span></li>`).join('');
+  updateResultActions();
+  setTimeout(() => { if (mode === 'over') $('#results').classList.remove('hidden'); }, 1200);
+  if (online?.isHost) online.finishGame().catch(() => {});
+  renderLobby();
+}
+
+function updateResultActions() {
+  const host = canManage();
+  $('#resultActions').classList.toggle('hidden', !host);
+  $('#resultWait').classList.toggle('hidden', host);
+  $('#lobbyBtn').innerHTML = `${icon('users')}${online ? 'Zur Lobby' : 'Spieler ändern'}`;
+}
+
+function backToLobby() {
+  if (online) {
+    if (online.isHost) online.backToLobby().catch(() => {});
+    return; // Rückkehr kommt für alle über Firebase
+  }
+  leaveGameView();
+  show('local');
+}
+
+function leaveGameView() {
+  game.stop();
+  mode = 'lobby';
+  $('#results').classList.add('hidden');
+  $('#hud').classList.add('hidden');
+  $('#topbar').classList.add('hidden');
+  renderLobby();
+}
+
+$('#againBtn').addEventListener('click', () => { sound.unlock(); startGame(); });
+$('#lobbyBtn').addEventListener('click', backToLobby);
+
+$('#exitBtn').addEventListener('click', async (e) => {
+  e.stopPropagation();
+  if (online) {
+    if (!confirm('Online-Spiel verlassen? Deine Spieler werden im laufenden Spiel übersprungen.')) return;
+    await leaveOnline();
+    return;
+  }
+  if (mode === 'game' && !confirm('Spiel beenden und zurück zur Lobby?')) return;
+  leaveGameView();
+  show('local');
+});
+
+// ---------- Start-Bildschirm ----------
+
+$('#playLocal').addEventListener('click', () => { sound.unlock(); show('local'); });
+$('#playOnline').addEventListener('click', () => { sound.unlock(); goOnline(); });
+for (const b of $$('[data-home]')) b.addEventListener('click', () => show('home'));
+
+async function goOnline() {
+  const btn = $('#playOnline');
+  btn.classList.add('busy');
+  try {
+    await loadFirebase();
+    if (!$('#lobbyName').value) $('#lobbyName').value = defaultLobbyName();
+    show('online');
+  } catch (e) {
+    console.warn(e);
+    toast('Online-Dienst nicht erreichbar. Bitte Internetverbindung prüfen.', 'bad');
+  } finally {
+    btn.classList.remove('busy');
+  }
+}
+
+function defaultLobbyName() {
+  const n = profile()?.name;
+  return n ? `Lobby von ${n}`.slice(0, 32) : 'Bowling-Abend';
+}
+
+// ---------- Online: Lobby finden ----------
+
+const createOpts = { visibility: 'public', frames: 10, max: 8 };
+function segBind(sel, getter, setter) {
+  const seg = $(sel);
+  const render = () => { for (const b of seg.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === String(getter())); };
+  seg.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-v]');
+    if (!b || seg.classList.contains('readonly')) return;
+    setter(b.dataset.v);
+    render();
+  });
+  render();
+  return render;
+}
+const renderVisHint = () => {
+  $('#visHint').textContent = createOpts.visibility === 'public'
+    ? 'Erscheint in der Liste offener Lobbys. Jeder kann beitreten.'
+    : 'Nur mit Code oder Einladungslink. Taucht in keiner Liste auf.';
+};
+segBind('#visSeg', () => createOpts.visibility, (v) => { createOpts.visibility = v; renderVisHint(); });
+segBind('#framesSeg', () => createOpts.frames, (v) => { createOpts.frames = Number(v); });
+segBind('#maxSeg', () => createOpts.max, (v) => { createOpts.max = Number(v); });
+renderVisHint();
+
+function setOnlineErr(text) { $('#onlineErr').textContent = text || ''; }
+
+async function busy(btn, fn) {
+  if (btn.disabled) return;
+  const html = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner sm"></span>';
+  try { await fn(); } finally { btn.disabled = false; btn.innerHTML = html; }
+}
+
+$('#createBtn').addEventListener('click', () => busy($('#createBtn'), async () => {
+  setOnlineErr('');
+  const name = $('#lobbyName').value.replace(/\s+/g, ' ').trim() || defaultLobbyName();
+  try {
+    const s = await OnlineSession.create({ name: name.slice(0, 32), ...createOpts });
+    enterRoom(s);
+  } catch (e) {
+    console.warn(e);
+    setOnlineErr('Lobby konnte nicht erstellt werden. ' + (e.code === 'PERMISSION_DENIED' || /permission/i.test(e.message) ? 'Zugriff verweigert (Sicherheitsregeln prüfen).' : 'Bitte nochmal versuchen.'));
+  }
+}));
+
+$('#codeInput').addEventListener('input', (e) => { e.target.value = normalizeCode(e.target.value); });
+$('#codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#codeBtn').click(); });
+$('#codeBtn').addEventListener('click', () => joinLobby($('#codeInput').value, $('#codeBtn')));
+
+const JOIN_ERRORS = {
+  notfound: 'Keine offene Lobby mit diesem Code gefunden.',
+  playing: 'In dieser Lobby läuft gerade ein Spiel. Versuch es nach der Runde nochmal.',
+  full: 'Diese Lobby ist voll.',
+};
+
+async function joinLobby(code, btn) {
+  code = normalizeCode(code);
+  if (code.length !== 5) { setOnlineErr('Der Lobby-Code hat 5 Zeichen.'); return; }
+  setOnlineErr('');
+  await busy(btn, async () => {
+    try {
+      const s = await OnlineSession.join(code);
+      enterRoom(s);
+    } catch (e) {
+      console.warn(e);
+      setOnlineErr(JOIN_ERRORS[e.code] || 'Beitreten fehlgeschlagen. Bitte nochmal versuchen.');
+      if (view !== 'online') toast(JOIN_ERRORS[e.code] || 'Beitreten fehlgeschlagen.', 'bad');
+    }
+  });
+}
+
+let listLoading = false;
+async function refreshLobbies() {
+  if (listLoading) return;
+  listLoading = true;
+  const ul = $('#lobbyList');
+  if (!ul.children.length) ul.innerHTML = '<li class="list-empty"><span class="spinner sm"></span>Lade Lobbys …</li>';
+  try {
+    const list = await listPublicLobbies();
+    ul.innerHTML = list.length ? list.map((l) => {
+      const open = l.status === 'open' && l.count < l.max;
+      const state = l.status !== 'open' ? 'Spiel läuft' : l.count >= l.max ? 'Voll' : 'Offen';
+      return `<li class="lobby-item ${open ? '' : 'closed'}">
+        <span class="lobby-ico">${PIN_MARK}</span>
+        <div class="lobby-main"><span class="nm">${esc(l.name)}</span><span class="meta">${esc(l.host || 'Unbekannt')} · ${l.frames === 5 ? '5 Frames' : '10 Frames'}</span></div>
+        <span class="lobby-count"><b>${l.count}</b>/${l.max}</span>
+        <span class="chip ${open ? 'ok' : ''}"><span class="dot"></span>${state}</span>
+        <button class="btn btn-secondary btn-sm" data-join="${esc(l.code)}" ${open ? '' : 'disabled'}>Beitreten</button>
+      </li>`;
+    }).join('') : `<li class="list-empty">${icon('globe')}<b>Gerade keine offenen Lobbys</b><span>Erstelle eine eigene Lobby und lade Freunde mit dem Code ein.</span></li>`;
+  } catch (e) {
+    console.warn(e);
+    ul.innerHTML = '<li class="list-empty"><b>Liste konnte nicht geladen werden</b><span>Bitte später nochmal aktualisieren.</span></li>';
+  } finally {
+    listLoading = false;
+  }
+}
+$('#refreshLobbies').addEventListener('click', refreshLobbies);
+$('#lobbyList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-join]');
+  if (b) joinLobby(b.dataset.join, b);
+});
+setInterval(() => { if (view === 'online' && mode === 'lobby' && !document.hidden) refreshLobbies(); }, 15000);
+
+// ---------- Online: Warteraum ----------
+
+function enterRoom(s) {
+  online = s;
+  sessionStorage.setItem('sb-lobby', s.code);
+  // Mehr Spieler als erlaubt? Überzählige an diesem Bildschirm entfernen
+  s.on('meta', () => { renderRoom(); broadcast(); })
+    .on('screens', () => { renderRoom(); renderLobby(); })
+    .on('mesh', () => renderRoom())
+    .on('game', (g) => {
+      if (g) startOnlineGame(g);
+      else if (mode !== 'lobby') { leaveGameView(); show('room'); }
+    })
+    .on('roll', (pid, i, data) => { if (mode !== 'lobby') game.remoteRoll(pid, i, data); })
+    .on('gone', (map) => { if (mode !== 'lobby') game.setGone(map); })
+    .on('stream', (from, m) => { if (mode === 'game') game.remoteMessage(m); })
+    .on('closed', (reason) => {
+      online = null;
+      sessionStorage.removeItem('sb-lobby');
+      leaveGameView();
+      toast(reason === 'kicked' ? 'Du wurdest aus der Lobby entfernt.' : 'Die Lobby wurde geschlossen.');
+      show('online');
+    });
+  if (players.length > MAX_PER_SCREEN) players = players.slice(0, MAX_PER_SCREEN);
+  playersChanged();
+  show('room');
+  if (s.game && s.meta?.status === 'playing') startOnlineGame(s.game);
+}
+
+async function leaveOnline() {
+  const s = online;
+  online = null;
+  sessionStorage.removeItem('sb-lobby');
+  leaveGameView();
+  show('online');
+  await s?.leave();
+  playersChanged();
+}
+
+$('#leaveRoomBtn').addEventListener('click', () => leaveOnline());
+
+$('#copyInvite').addEventListener('click', async () => {
+  if (!online) return;
+  const url = `${location.origin}${location.pathname}?join=${online.code}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('Einladungslink kopiert');
+  } catch {
+    prompt('Einladungslink kopieren:', url);
+  }
+});
+
+const renderRoomFrames = segBind('#roomFramesSeg', () => online?.meta?.frames ?? 10, (v) => online?.updateMeta({ frames: Number(v) }));
+const renderRoomVis = segBind('#roomVisSeg', () => online?.meta?.visibility ?? 'public', (v) => online?.updateMeta({ visibility: v }));
+
+function connBadge(state) {
+  if (state === 'self') return '';
+  if (state === 'direct') return `<span class="conn ok" title="Direktverbindung">${icon('bolt')}Direkt</span>`;
+  if (state === 'relay') return `<span class="conn relay" title="Läuft über den Server, etwas weniger flüssig">${icon('cloud')}Über Server</span>`;
+  return '<span class="conn"><span class="spinner xs"></span>Verbinde</span>';
+}
+
+function renderRoom() {
+  if (!online || !online.meta) return;
+  const m = online.meta;
+  const host = online.isHost;
+  $('#roomTitle').textContent = m.name;
+  $('#roomEyebrow').textContent = `Online · Bowling${m.visibility === 'private' ? ' · Privat' : ''}`;
+  $('#lobbyCode').textContent = online.code;
+
+  // Farben nach Reihenfolge aller Spieler
+  const all = online.allPlayers();
+  const colorOf = new Map(all.map((p, i) => [p.pid, COLORS[i % COLORS.length]]));
+  let recolored = false;
+  for (const p of players) {
+    const c = colorOf.get(gid(p));
+    if (c && c !== p.color) { p.color = c; recolored = true; }
+  }
+  if (recolored) { renderLobby(); broadcast(); }
+
+  const limit = seatLimit();
+  $('#mySlots').innerHTML = slotsHtml(Math.min(MAX_PER_SCREEN, Math.max(1, limit)));
+  $('#myCount').textContent = `${players.length} / ${Math.max(players.length, limit)}`;
+  $('#onlineCount').textContent = `${all.length} / ${m.max}`;
+
+  const screens = Object.entries(online.screens).sort((a, b) => (a[1].joined || 0) - (b[1].joined || 0) || a[0].localeCompare(b[0]));
+  $('#screenList').innerHTML = screens.map(([sid, s]) => {
+    const mine = sid === online.sid;
+    const ps = all.filter((p) => p.sid === sid);
+    const face = s.photo ? `<img class="avatar photo" src="${esc(s.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="avatar neutral">${icon('monitor')}</span>`;
+    const tags = `${sid === m.host ? `<span class="tag host">${icon('crown')}Gastgeber</span>` : ''}${mine ? '<span class="tag">Du</span>' : ''}`;
+    const kick = host && !mine ? `<button class="icon-btn sm" data-kick="${esc(sid)}" title="Bildschirm entfernen">${icon('close')}</button>` : '';
+    const rows = ps.length ? ps.map((p) => `<li><span class="avatar sm" style="--c:${colorOf.get(p.pid)}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}</span>${p.phone ? (p.connected ? icon('phone') : `<span class="chip bad">${icon('phone')}getrennt</span>`) : icon('mouse')}</li>`).join('')
+      : '<li class="none">Noch keine Spieler an diesem Bildschirm</li>';
+    return `<li class="screen ${mine ? 'mine' : ''}">
+      <div class="screen-head">${face}<div class="screen-name"><b>${esc(s.name || 'Bildschirm')}</b>${tags}</div>${connBadge(online.connectionOf(sid))}${kick}</div>
+      <ul class="screen-players">${rows}</ul></li>`;
+  }).join('');
+
+  for (const seg of $$('.host-only')) seg.classList.toggle('readonly', !host);
+  renderRoomFrames();
+  renderRoomVis();
+  $('#framesDesc').textContent = m.frames === 5 ? 'Kurze Runde, ca. halb so lang' : 'Ein komplettes Spiel';
+  $('#visDesc').textContent = m.visibility === 'public' ? 'In der Liste offener Lobbys' : 'Nur mit Code oder Link';
+  $('#roomStartBtn').classList.toggle('hidden', !host);
+  $('#roomStartBtn').disabled = all.length === 0;
+  $('#roomWait').classList.toggle('hidden', host);
+  updateResultActions();
+}
+
+$('#screenList').addEventListener('click', (e) => {
+  const sid = e.target.closest('[data-kick]')?.dataset.kick;
+  if (sid && online?.isHost && confirm('Diesen Bildschirm mit seinen Spielern aus der Lobby entfernen?')) online.kick(sid);
+});
+$('#roomStartBtn').addEventListener('click', () => { sound.unlock(); startGame(); });
+
+// ---------- Konto ----------
+
+function renderAccount() {
+  const p = profile();
+  const google = p && !p.guest;
+  const name = p?.name || localStorage.getItem('sb-screen-name') || '';
+  const face = google && p.photo
+    ? `<img class="avatar sm photo" src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer">`
+    : `<span class="avatar sm neutral">${name ? esc(initial(name)) : icon('user')}</span>`;
+  for (const el of $$('[data-account]')) {
+    el.innerHTML = `${face}<span class="acc-text"><b>${esc(name || 'Gast')}</b><small>${google ? 'Google-Konto' : 'Profil'}</small></span>`;
+  }
+  $('#accAvatar').innerHTML = google && p.photo ? `<img src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer">` : (name ? esc(initial(name)) : icon('user'));
+  $('#accName').textContent = name || 'Gast';
+  $('#accSub').textContent = google ? 'Mit Google angemeldet' : 'Als Gast unterwegs';
+  $('#guestNameField').classList.toggle('hidden', !!google);
+  $('#googleBox').classList.toggle('hidden', !!google);
+  $('#signOutBtn').classList.toggle('hidden', !google);
+  if (document.activeElement !== $('#guestName')) $('#guestName').value = localStorage.getItem('sb-screen-name') || '';
+}
+
+onProfile(() => { renderAccount(); if (online) online.rename(profile()?.name || 'Bildschirm'); });
+for (const el of $$('[data-account]')) {
+  el.addEventListener('click', () => {
+    $('#accErr').textContent = '';
+    $('#accountDlg').showModal();
+    loadFirebase().then(renderAccount).catch(() => { $('#accErr').textContent = 'Online-Dienst nicht erreichbar.'; });
+  });
+}
+$('#guestName').addEventListener('input', (e) => {
+  const v = e.target.value.replace(/\s+/g, ' ').slice(0, 24);
+  setGuestName(v.trim());
+  renderAccount();
+});
+$('#googleBtn').addEventListener('click', () => busy($('#googleBtn'), async () => {
+  $('#accErr').textContent = '';
+  try {
+    await signInWithGoogle();
+    localStorage.setItem('sb-google', '1');
+    renderAccount();
+    toast('Mit Google angemeldet');
+  } catch (e) {
+    console.warn(e);
+    $('#accErr').textContent = authErrorText(e);
+  }
+}));
+$('#signOutBtn').addEventListener('click', () => busy($('#signOutBtn'), async () => {
+  await signOutGoogle();
+  localStorage.removeItem('sb-google');
+  renderAccount();
+}));
+
+for (const dlg of $$('dialog')) {
+  dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
+}
+for (const b of $$('[data-privacy]')) b.addEventListener('click', () => $('#privacyDlg').showModal());
+
+// ---------- Ton, Vollbild ----------
+
+function updateSoundBtn() {
+  const on = !(sound.muted || !sound.ready);
+  if ($('#soundBtn').dataset.on !== String(on)) { $('#soundBtn').innerHTML = icon(on ? 'volume' : 'mute'); $('#soundBtn').dataset.on = String(on); }
+  $('#soundBtn').title = !sound.ready ? 'Klicken für Ton' : sound.muted ? 'Ton an' : 'Ton aus';
+}
+$('#soundBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!sound.ready) sound.unlock(); else sound.setMuted(!sound.muted);
+  setTimeout(updateSoundBtn, 50);
+});
+$('#fsBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen?.();
+});
+$('#qrMiniBtn').addEventListener('click', (e) => { e.stopPropagation(); $('#qrMini').classList.toggle('hidden'); });
+window.addEventListener('pointerdown', () => { sound.unlock(); setTimeout(updateSoundBtn, 50); }, { capture: true });
+window.addEventListener('keydown', () => sound.unlock(), { capture: true });
+setInterval(updateSoundBtn, 1500);
+
+// ---------- Steuerung ohne Handy (Maus/Touch/Tastatur) ----------
+
+const pointer = new PointerSwing();
+const viewEl = $('#view');
+
+function updateLocalControls() {
+  viewEl.classList.toggle('local', !!controllingPlayer('local') && game.phase === 'aim');
+}
+
+viewEl.addEventListener('pointerdown', (e) => {
+  if (!controllingPlayer('local') || game.phase !== 'aim') return;
+  viewEl.setPointerCapture(e.pointerId);
+  pointer.begin(e.clientX, e.clientY);
+  game.swingStart();
+});
+viewEl.addEventListener('pointermove', (e) => {
+  if (!pointer.active) return;
+  pointer.move(e.clientX, e.clientY, performance.now(), viewEl.clientHeight * 0.25);
+  game.arm(pointer.armAngle);
+});
+const endPointer = () => {
+  if (!pointer.active) return;
+  const r = pointer.end(performance.now(), viewEl.clientHeight * 0.25);
+  if (r.ok) game.throwBall({ ...r, sens: localSens }); else game.swingCancel(r.reason);
+};
+viewEl.addEventListener('pointerup', endPointer);
+viewEl.addEventListener('pointercancel', endPointer);
+
+const held = new Set();
+window.addEventListener('keydown', (e) => {
+  if (e.target.closest?.('input, dialog')) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (['ArrowLeft', 'ArrowRight', 'a', 'd'].includes(k)) { held.add(k); e.preventDefault(); }
+});
+window.addEventListener('keyup', (e) => held.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+setInterval(() => {
+  if (!held.size || !controllingPlayer('local')) return;
+  if (held.has('ArrowLeft')) game.nudge('x', -1);
+  if (held.has('ArrowRight')) game.nudge('x', 1);
+  if (held.has('a')) game.nudge('angle', -1);
+  if (held.has('d')) game.nudge('angle', 1);
+}, 50);
+
+let localSens = localStorage.getItem('sb-sens-local') || 'mid';
+segBind('#localSensSeg', () => localSens, (v) => { localSens = v; localStorage.setItem('sb-sens-local', v); });
+
+// ---------- Start ----------
+
+renderLobby();
+renderAccount();
+// Wer mit Google angemeldet war, sieht sein Profil gleich wieder
+if (localStorage.getItem('sb-google') === '1') loadFirebase().then(renderAccount).catch(() => {});
+
+// Einladungslink (?join=CODE) oder Neuladen in einer Lobby
+(async () => {
+  const params = new URLSearchParams(location.search);
+  const code = normalizeCode(params.get('join') || sessionStorage.getItem('sb-lobby') || '');
+  if (code.length !== 5) return;
+  if (params.has('join')) {
+    params.delete('join');
+    history.replaceState(null, '', location.pathname + (params.toString() ? `?${params}` : ''));
+  }
+  try {
+    await goOnline();
+    $('#codeInput').value = code;
+    await joinLobby(code, $('#codeBtn'));
+  } catch (e) { console.warn(e); }
+})();
+
+// Testzugang für automatisierte Prüfungen
+window.__sb = { game, players: () => players, startGame, online: () => online, addGuest: () => $$('.guest-btn')[0].click(), show };
