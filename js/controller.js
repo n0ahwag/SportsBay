@@ -30,6 +30,7 @@ let hasGyro = false;
 let forceSwipe = localStorage.getItem('sb-swipe') === '1';
 let sens = SENS[localStorage.getItem('sb-sens')] ? localStorage.getItem('sb-sens') : 'mid';
 let net = null;
+let lastJoinStatus = '';
 let state = null;
 let wakeLock = null;
 
@@ -86,20 +87,34 @@ $('#joinBtn').addEventListener('click', async () => {
   localStorage.setItem('sb-name', name);
   $('#joinBtn').disabled = true;
   $('#joinBtn').textContent = 'Verbinde …';
+  if (net) { net.room = room; lastJoinStatus = ''; $('#joinErr').textContent = ''; net.retry(0); return; }
   hasGyro = await enableSensors();
   keepAwake();
   updateSensorInfo();
   net = new ClientNet({
     room, clientId,
     hello: () => ({ name: localStorage.getItem('sb-name') || '' }),
-    onStatus: (s) => {
-      const labels = { connecting: 'Verbinde …', open: 'Verbunden', closed: 'Getrennt', notfound: 'Nicht gefunden', error: 'Fehler' };
+    onStatus: (s, err) => {
+      const labels = { signal: 'Verbinde …', connecting: 'Verbinde …', open: 'Verbunden', closed: 'Getrennt', notfound: 'Nicht gefunden', timeout: 'Verbinde …', error: 'Fehler' };
       $('#conn').innerHTML = `<span class="dot"></span>${labels[s] || s}`;
-      $('#conn').className = 'chip ' + (s === 'open' ? 'ok' : s === 'connecting' ? '' : 'bad');
-      if (s === 'notfound' && !state) {
-        $('#joinErr').textContent = 'Kein Bildschirm mit diesem Code gefunden. Ist die Seite auf dem Laptop/iPad offen?';
+      $('#conn').className = 'chip ' + (s === 'open' ? 'ok' : ['signal', 'connecting', 'timeout'].includes(s) ? '' : 'bad');
+      if (state) return;
+      const msgs = {
+        signal: 'Verbinde mit dem Vermittlungsdienst …',
+        connecting: 'Suche den Bildschirm …',
+        open: 'Verbunden, warte auf den Bildschirm …',
+        notfound: `Kein Bildschirm mit dem Code ${net?.room || room} gefunden. Ist die Seite auf dem Laptop/iPad offen und zeigt denselben Code? Neuer Versuch läuft …`,
+        timeout: 'Die Direktverbindung zum Bildschirm klappt nicht. Sind Handy und Bildschirm online? Neuer Versuch läuft …',
+        error: `Verbindungsfehler${err?.type ? ` (${err.type})` : ''}. Neuer Versuch läuft …`,
+        closed: 'Verbindung getrennt. Neuer Versuch läuft …',
+      };
+      if (s === 'connecting' && lastJoinStatus === 'notfound') return; // Fehlermeldung stehen lassen
+      lastJoinStatus = s;
+      $('#joinErr').textContent = msgs[s] || '';
+      $('#joinErr').classList.toggle('info', ['signal', 'connecting', 'open'].includes(s));
+      if (s === 'notfound') {
         $('#joinBtn').disabled = false;
-        $('#joinBtn').textContent = 'Beitreten';
+        $('#joinBtn').textContent = 'Erneut versuchen';
       }
     },
     onMessage: onMessage,
@@ -111,7 +126,7 @@ $('#joinBtn').addEventListener('click', async () => {
 const BUZZ = { turn: [70, 60, 70], release: [25], hit: [90], strike: [120, 60, 120, 60, 350], spare: [120, 60, 250], gutter: [400], result: [40] };
 
 function onMessage(msg) {
-  if (msg.t === 'state') { state = msg; render(); return; }
+  if (msg.t === 'state') { state = msg; $('#joinErr').textContent = ''; render(); return; }
   if (msg.t === 'buzz') { navigator.vibrate?.(BUZZ[msg.kind] || 30); return; }
   if (msg.t === 'thrown') {
     $('#feedback').innerHTML = `<b>${msg.kmh} km/h</b> · ${dirHtml(msg.dir)}<br>${spinText(msg.spin)}`;

@@ -58,11 +58,7 @@ const net = new HostNet({
     broadcast();
   },
   onMessage: (clientId, msg) => handleMessage(clientId, msg),
-  onError: (err) => {
-    console.warn('PeerJS', err);
-    $('#joinStatus').textContent = 'Verbindungsdienst nicht erreichbar – Internetverbindung prüfen. Neuer Versuch …';
-    setTimeout(() => location.reload(), 6000);
-  },
+  onSignal: (st, err) => setSignal(st, err),
 });
 
 function initial(name) {
@@ -165,6 +161,16 @@ function showJoinInfo(room) {
     ? 'Diese Seite läuft ohne HTTPS. iPhones geben dann keine Bewegungssensoren frei.'
     : 'Kein App-Download nötig. Bis zu 4 Spieler.';
   $('#joinStatus').classList.toggle('warn', insecure);
+}
+
+function setSignal(st, err) {
+  const el = $('#joinStatus');
+  if (st === 'online') return; // onOpen zeigt QR-Code und Hinweis
+  el.classList.add('warn');
+  el.textContent = st === 'offline'
+    ? `Vermittlungsdienst nicht erreichbar${err?.type ? ` (${err.type})` : ''}. Internetverbindung prüfen, neuer Versuch läuft …`
+    : st === 'reconnecting' ? 'Verbindung zum Vermittlungsdienst unterbrochen, verbinde neu …'
+      : 'Verbinde mit dem Vermittlungsdienst …';
 }
 
 function renderLobby() {

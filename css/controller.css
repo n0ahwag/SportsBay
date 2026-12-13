@@ -31,7 +31,8 @@ input:focus { border-color: rgba(255, 122, 69, 0.6); box-shadow: 0 0 0 4px rgba(
 #room { height: 64px; font-family: var(--display); font-size: 32px; font-weight: 700; letter-spacing: 0.32em; text-align: center; text-transform: uppercase; padding-left: 0.32em; }
 
 .note { margin: 0; font-size: 13px; color: var(--faint); line-height: 1.5; }
-.err { margin: 0; min-height: 1.2em; font-size: 14px; color: var(--danger); }
+.err { margin: 0; min-height: 1.2em; font-size: 14px; line-height: 1.45; color: var(--danger); }
+.err.info { color: var(--muted); }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px; }
 .block { display: flex; flex-direction: column; gap: 10px; }
