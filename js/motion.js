@@ -153,6 +153,18 @@ export class GyroSwing {
     });
   }
 
+  /** Senkrechte Achse für den Drall: "oben" beim Drücken, rechtwinklig zur Schwungachse gemacht.
+   *  Die Schwungachse stammt vom Ausholen: da dreht noch niemand das Handgelenk, und das Handy hat
+   *  sich bis dahin kaum gedreht (Gerät ≈ Bezugssystem beim Drücken). */
+  twistAxis(mapName) {
+    const u = this.up0;
+    if (!u || !this.back) return u;
+    const map = AXIS_MAPS[mapName] || AXIS_MAPS.spec;
+    const axis = norm(map(...this.back));
+    const v = sub(u, scale(axis, dot(u, axis)));
+    return len(v) > 0.3 ? norm(v) : u;
+  }
+
   /** Richtung des Vorschwungs relativ zu "geradeaus" in Grad (positiv = rechts), oder null. */
   direction(idx, wRefs) {
     const u = this.up0;
@@ -192,13 +204,16 @@ export class GyroSwing {
     const wRefs = this.referenceRates(map);
 
     // Drall = Unterarm drehen wie einen Türknauf, kurz vor dem Loslassen.
-    // Der Arm hängt dabei senkrecht, also ist das eine Drehung um die senkrechte Achse.
-    // Der Schwung selbst dreht nur um waagerechte Achsen, deshalb stören sich die beiden nicht.
+    // Der Arm hängt dabei etwa senkrecht, also ist das eine Drehung um die senkrechte Achse.
     // Gegen den Uhrzeigersinn (von oben) = Kurve nach links.
+    // Der Lage-Sensor ist oft einige Grad ungenau. Weil der Vorschwung sehr schnell ist, würde schon
+    // ein kleiner Fehler Schwung in den Drall "einsickern" lassen (immer in dieselbe Richtung).
+    // Deshalb wird "senkrecht" genau rechtwinklig zur gemessenen Schwungachse ausgerichtet.
+    const vert = this.twistAxis(map);
     let twist = 0;
     this.samples.forEach((s, i) => {
       if (t - s.t > 300) return;
-      twist += this.up0 ? -dot(wRefs[i], this.up0) / D2R * s.dt : s.raw[2] * s.dt;
+      twist += vert ? -dot(wRefs[i], vert) / D2R * s.dt : s.raw[2] * s.dt;
     });
     if (this.invertSpin) twist = -twist;
     const spin = Math.abs(twist) < SWING.twistDead ? 0
