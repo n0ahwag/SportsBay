@@ -9,7 +9,7 @@ import { MenuNav } from './nav.js';
 import { loadFirebase, profile, onProfile, setGuestName, signInWithGoogle, signOutGoogle, authErrorText } from './online/fb.js';
 import { OnlineSession, listPublicLobbies, normalizeCode, MAX_PER_SCREEN } from './online/session.js';
 import { userData, onUserData, ensureUser, saveProfile, recordGame, leaderboard } from './online/profile.js';
-import { UNLOCKS, isUnlocked, tierOf, START_RATING, countMarks, levelInfo } from './progress.js';
+import { UNLOCKS, isUnlocked, tierOf, START_RATING, countMarks, levelInfo, questState, msToNextDay, countDoubles, DAILY_BONUS, QUEST_ICONS } from './progress.js';
 
 hydrateArt();
 hydrateIcons();
@@ -431,6 +431,7 @@ async function recordResult() {
     const before = userData();
     const res = await recordGame({
       game: 'bowling', frames: game.frames, score: mine.total, strikes, spares, place, players: active.length,
+      doubles: countDoubles(gp.rolls, game.frames), online: !!online,
       ranked, rankedMode: 'bowling', opponents, ratingAtStart: info[id]?.rating,
     });
     renderXpCard(res, before);
@@ -445,6 +446,8 @@ function renderXpCard(res, before) {
   const lv = levelInfo(u?.xp ?? 0);
   const up = res.levelAfter > res.levelBefore;
   const parts = res.parts.map(([t, v]) => `<li><span>${esc(t)}</span><b>+${v}</b></li>`).join('');
+  const questsDone = res.quests?.length || res.questBonus
+    ? `<div class="quest-done"><span class="eyebrow">Tagesaufgabe geschafft</span>${(res.quests || []).map((q) => `<span class="qd">${icon('check')}${esc(q.text)}<b>+${q.xp} XP</b></span>`).join('')}${res.questBonus ? `<span class="qd bonus">${icon('star')}Alle Aufgaben erledigt<b>+${DAILY_BONUS} XP</b></span>` : ''}</div>` : '';
   const unlocks = res.unlocks.length
     ? `<div class="unlocks"><span class="eyebrow">Neu freigeschaltet</span>${res.unlocks.map((x) => `<span class="unlock">${x.kind === 'ball' ? `<span class="ball-sw ${x.id}"></span>` : icon(x.kind === 'feature' ? 'trophy' : 'plus')}${esc(x.name)}</span>`).join('')}</div>` : '';
   let rank = '';
@@ -459,7 +462,7 @@ function renderXpCard(res, before) {
     <div class="xp-head"><span class="xp-gain">+${res.xp} XP</span>${up ? `<span class="lvl-up">${icon('star')}Level ${res.levelAfter}!</span>` : `<span class="lvl">Level ${lv.level}</span>`}</div>
     <div class="xpbar"><span style="width:${Math.round(lv.pct * 100)}%"></span></div>
     <div class="xp-text">${lv.level >= 50 ? 'Höchstes Level erreicht' : `${lv.into} / ${lv.need} XP bis Level ${lv.level + 1}`}</div>
-    <ul class="xp-parts">${parts}</ul>${unlocks}${rank}`;
+    <ul class="xp-parts">${parts}</ul>${questsDone}${unlocks}${rank}`;
   if (up) sound.jingle?.('join');
 }
 
@@ -865,7 +868,25 @@ function renderProgress() {
       <div><b>${st.strikes || 0}</b><span>Strikes</span></div>
       <div><b class="sm">${rankTxt}</b><span>Ranked</span></div>
     </div>
-    ${!u?.loaded || !st.games ? '<p class="pg-tip">Jedes beendete Spiel bringt XP: Strikes, Spares, Punkte und Siege zählen extra.</p>' : ''}`;
+    ${questsHtml(u)}`;
+}
+
+function questsHtml(u) {
+  const qs = questState(u?.daily);
+  const left = msToNextDay();
+  const h = Math.floor(left / 3600000), m = Math.floor((left % 3600000) / 60000);
+  const allDone = qs.every((q) => q.done);
+  return `<div class="pg-quests">
+    <div class="pg-qhead"><span class="eyebrow">Tagesaufgaben</span><span class="q-timer">${icon('refresh')}neu in ${h ? `${h} Std. ` : ''}${m} Min.</span></div>
+    <ul>${qs.map((q) => {
+      const pct = Math.round((q.progress / q.target) * 100);
+      const prog = q.kind === 'score' ? `${q.progress} / ${q.target} Punkte` : `${q.progress} / ${q.target}`;
+      return `<li class="${q.done ? 'done' : ''}"><span class="q-ico">${icon(q.done ? 'check' : QUEST_ICONS[q.kind] || 'star')}</span>
+        <div class="q-main"><b>${esc(q.text)}</b><div class="q-bar"><span style="width:${pct}%"></span></div></div>
+        <span class="q-prog">${q.done ? 'Erledigt' : prog}</span><span class="q-xp">+${q.xp} XP</span></li>`;
+    }).join('')}</ul>
+    <div class="q-bonus ${allDone ? 'done' : ''}">${icon('star')}${allDone ? `Tagesbonus +${DAILY_BONUS} XP erhalten` : `Alle drei schaffen: +${DAILY_BONUS} XP Tagesbonus`}</div>
+  </div>`;
 }
 
 function renderStats(u) {
@@ -1082,6 +1103,7 @@ $('#optFs').addEventListener('click', () => {
 for (const t of document.querySelectorAll('[data-soon]')) t.addEventListener('click', () => toast('Dieses Spiel kommt bald. Es wird mit Level 12 freigeschaltet.'));
 $('#progressCard').addEventListener('click', () => openProfile());
 renderProgress();
+setInterval(() => { if (view === 'home' && mode === 'lobby' && !document.hidden) renderProgress(); }, 60000);
 
 // ---------- Start ----------
 

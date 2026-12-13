@@ -56,6 +56,8 @@ werden seine Spieler übersprungen.
 - **XP und Level:** Jedes beendete Spiel bringt XP (Spiel beendet, Strikes, Spares, Punkte, Sieg, +50 % in Ranked).
   Die XP bekommt der Spieler mit dem Stern **Dein Profil** – an einem Bildschirm mit mehreren Spielern lässt sich das per
   **Das bin ich** umstellen.
+- **Tagesaufgaben:** Jeden Tag drei neue Aufgaben (für alle gleich, z. B. „Wirf 3 Strikes“), jede mit eigenen XP,
+  alle drei zusammen geben +100 XP Tagesbonus. Anzeige auf der Startseite und nach dem Spiel. Liste: `QUESTS` in `js/progress.js`.
 - **Belohnungen:** Neue Kugeln (Ozean, Flamme, Galaxie, Eis, Gold, Neon, Regenbogen, Champion), Ranked ab Level 3 und
   neue Spiele, sobald es sie gibt. Die Liste steht in `js/progress.js` (`UNLOCKS`).
 - **Ranked:** Beim Erstellen einer Online-Lobby **Ranked** wählen (Google-Konto und Level 3 nötig). Immer 10 Frames,

@@ -12,11 +12,18 @@
         "usePhoto": { ".validate": "newData.isBoolean()" },
         "ball": { ".validate": "newData.isString() && newData.val().length <= 20" },
         "seen": { ".validate": "newData.isNumber()" },
-        "xp": { ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 600" },
+        "xp": { ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 900" },
         "stats": {
           "$game": {
             "$k": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000" }
           }
+        },
+        "daily": {
+          "day": { ".validate": "newData.isString() && newData.val().length <= 10" },
+          "p": { "$q": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000" } },
+          "done": { "$q": { ".validate": "newData.isBoolean()" } },
+          "bonus": { ".validate": "newData.isBoolean()" },
+          "$other": { ".validate": false }
         },
         "ranked": {
           "$mode": {

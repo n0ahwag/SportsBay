@@ -132,3 +132,108 @@ export function eloUpdate(me, others, gamesPlayed = 0) {
 
 /** Name der Wertung für einen Spielmodus */
 export const RANKED_MODES = [{ id: 'bowling', name: 'Bowling', desc: '10 Frames' }];
+
+// ---------- Tagesaufgaben ----------
+// Jeden Tag 3 Aufgaben, für alle gleich (aus dem Datum gewürfelt). Fortschritt liegt im Profil unter daily.
+
+export const QUESTS = [
+  { id: 'strikes3', kind: 'strikes', target: 3, xp: 60, text: 'Wirf 3 Strikes' },
+  { id: 'strikes6', kind: 'strikes', target: 6, xp: 100, text: 'Wirf 6 Strikes' },
+  { id: 'spares3', kind: 'spares', target: 3, xp: 50, text: 'Wirf 3 Spares' },
+  { id: 'spares5', kind: 'spares', target: 5, xp: 80, text: 'Wirf 5 Spares' },
+  { id: 'games2', kind: 'games', target: 2, xp: 50, text: 'Spiele 2 Spiele zu Ende' },
+  { id: 'games4', kind: 'games', target: 4, xp: 90, text: 'Spiele 4 Spiele zu Ende' },
+  { id: 'score120', kind: 'score', target: 120, xp: 70, text: 'Erreiche 120 Punkte in einem Spiel' },
+  { id: 'score160', kind: 'score', target: 160, xp: 110, text: 'Erreiche 160 Punkte in einem Spiel' },
+  { id: 'win1', kind: 'win', target: 1, xp: 70, text: 'Gewinne ein Spiel gegen andere' },
+  { id: 'online1', kind: 'online', target: 1, xp: 60, text: 'Spiele ein Online-Spiel' },
+  { id: 'double1', kind: 'double', target: 1, xp: 70, text: 'Wirf zwei Strikes hintereinander' },
+];
+export const DAILY_BONUS = 100;
+export const QUEST_ICONS = { strikes: 'bolt', spares: 'check', games: 'play', score: 'star', win: 'crown', online: 'globe', double: 'bolt' };
+
+/** Heutiges Datum (Gerätezeit) als 2026-12-14 */
+export function todayKey(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Millisekunden bis Mitternacht (neue Aufgaben) */
+export function msToNextDay(d = new Date()) {
+  const n = new Date(d); n.setHours(24, 0, 0, 0);
+  return n - d;
+}
+
+function hash(s) {
+  let h = 2166136261;
+  for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+/** Die 3 Aufgaben eines Tages, jede mit anderer Art */
+export function dailyQuests(day = todayKey()) {
+  let seed = hash('sportsbay:' + day);
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const pool = [...QUESTS];
+  const out = [];
+  while (out.length < 3 && pool.length) {
+    const q = pool.splice(Math.floor(rnd() * pool.length), 1)[0];
+    if (!out.some((o) => o.kind === q.kind || (o.kind === 'strikes' && q.kind === 'double') || (o.kind === 'double' && q.kind === 'strikes'))) out.push(q);
+  }
+  return out;
+}
+
+/** Zwei Strikes hintereinander (auch über Frames hinweg) */
+export function countDoubles(rolls, n = 10) {
+  const marks = [];
+  let i = 0;
+  for (let f = 0; f < n && i < rolls.length; f++) {
+    if (f < n - 1) {
+      if (rolls[i] === 10) { marks.push('X'); i++; } else { marks.push('-'); i += 2; }
+    } else {
+      let standing = 10;
+      for (const k of rolls.slice(i, i + 3)) {
+        marks.push(k === 10 && standing === 10 ? 'X' : '-');
+        standing = k === standing ? 10 : standing - k;
+      }
+      i += 3;
+    }
+  }
+  let d = 0;
+  for (let j = 1; j < marks.length; j++) if (marks[j] === 'X' && marks[j - 1] === 'X') d++;
+  return d;
+}
+
+/** Stand der heutigen Aufgaben (setzt sich bei neuem Tag zurück) */
+export function questState(daily, day = todayKey()) {
+  const cur = daily?.day === day ? daily : { day, p: {}, done: {}, bonus: false };
+  return dailyQuests(day).map((q) => ({ ...q, progress: Math.min(cur.p?.[q.id] || 0, q.target), done: !!cur.done?.[q.id] }));
+}
+
+/**
+ * Ergebnis eines Spiels auf die Aufgaben anwenden.
+ * r: { score, strikes, spares, doubles, won, online, frames }
+ * Liefert { daily, completed: [Aufgaben], bonus: bool, xp }
+ */
+export function applyQuests(daily, r, day = todayKey()) {
+  const cur = daily?.day === day ? daily : { day, p: {}, done: {}, bonus: false };
+  const next = { day, p: { ...(cur.p || {}) }, done: { ...(cur.done || {}) }, bonus: !!cur.bonus };
+  const completed = [];
+  const quests = dailyQuests(day);
+  for (const q of quests) {
+    const old = next.p[q.id] || 0;
+    let v = old;
+    if (q.kind === 'strikes') v = old + r.strikes;
+    else if (q.kind === 'spares') v = old + r.spares;
+    else if (q.kind === 'games') v = old + 1;
+    else if (q.kind === 'score') v = Math.max(old, r.score);
+    else if (q.kind === 'win') v = old + (r.won ? 1 : 0);
+    else if (q.kind === 'online') v = old + (r.online ? 1 : 0);
+    else if (q.kind === 'double') v = old + (r.doubles || 0);
+    next.p[q.id] = Math.min(v, 100000);
+    if (!next.done[q.id] && v >= q.target) { next.done[q.id] = true; completed.push(q); }
+  }
+  let bonus = false;
+  if (!next.bonus && quests.every((q) => next.done[q.id])) { next.bonus = true; bonus = true; }
+  const xp = completed.reduce((a, q) => a + q.xp, 0) + (bonus ? DAILY_BONUS : 0);
+  return { daily: next, completed, bonus, xp };
+}

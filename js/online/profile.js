@@ -5,7 +5,7 @@
 // Hinweis: Ohne eigenen Server (in Firebase kostenpflichtig) schreibt jeder Bildschirm seine Werte selbst.
 // Die Sicherheitsregeln begrenzen, was geschrieben werden darf (nur eigenes Profil, XP nur steigend, Wertung in sinnvollen Grenzen).
 import { loadFirebase, fb, db, profile as authProfile, onProfile } from './fb.js';
-import { levelInfo, START_RATING, eloUpdate, gameXp, newUnlocks } from '../progress.js';
+import { levelInfo, START_RATING, eloUpdate, gameXp, newUnlocks, applyQuests } from '../progress.js';
 
 let data = null; // users/<uid>
 let unsub = null;
@@ -25,7 +25,7 @@ export function userData() {
   return {
     uid: a.uid, guest: a.guest, name, color: d.color || '#ff7a45', photo: a.photo,
     usePhoto: d.usePhoto !== false && !!a.photo, ball: d.ball || 'classic',
-    xp, ...levelInfo(xp), stats: d.stats || {}, ranked: d.ranked || {}, loaded: !!data,
+    xp, ...levelInfo(xp), stats: d.stats || {}, ranked: d.ranked || {}, daily: d.daily || null, loaded: !!data,
   };
 }
 
@@ -78,7 +78,10 @@ export async function saveProfile(part) {
 export async function recordGame(r) {
   await ensureUser();
   const u = userData();
-  const { total, parts } = gameXp(r);
+  const { total: gameTotal, parts } = gameXp(r);
+  // Tagesaufgaben
+  const q = applyQuests(u.daily, { score: r.score, strikes: r.strikes, spares: r.spares, doubles: r.doubles || 0, won: r.players > 1 && r.place === 1, online: !!r.online });
+  const total = Math.min(gameTotal + q.xp, 900);
   const before = levelInfo(u.xp).level;
   const xp = u.xp + total;
   const after = levelInfo(xp).level;
@@ -92,9 +95,9 @@ export async function recordGame(r) {
     strikes: (st.strikes || 0) + r.strikes,
     spares: (st.spares || 0) + r.spares,
   };
-  const upd = { xp, [`stats/${r.game}`]: stats, seen: fb.serverTimestamp() };
+  const upd = { xp, [`stats/${r.game}`]: stats, daily: q.daily, seen: fb.serverTimestamp() };
   if (!data?.name) upd.name = (u.name || 'Spieler').slice(0, 20);
-  const out = { xp: total, parts, levelBefore: before, levelAfter: after, unlocks: newUnlocks(before, after) };
+  const out = { xp: total, parts, quests: q.completed, questBonus: q.bonus, levelBefore: before, levelAfter: after, unlocks: newUnlocks(before, after) };
 
   if (r.ranked && !u.guest) {
     const mode = r.rankedMode;

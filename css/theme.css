@@ -252,3 +252,40 @@ body:not(.has-remote) .key-hints { display: none; }
 .create .game-tiles.sm .game-tile { flex-direction: column; padding: 8px 6px 8px; gap: 6px; text-align: center; min-width: 0; }
 .create .game-tiles.sm .tile-art { width: 100%; height: 46px; }
 .create .game-tiles.sm .game-tile b { font-size: 12.5px; }
+
+/* ---------- Tagesaufgaben ---------- */
+.pg-quests { display: flex; flex-direction: column; gap: 8px; }
+.pg-qhead { display: flex; align-items: center; justify-content: space-between; }
+.q-timer { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--faint); }
+.q-timer svg.i { width: 14px; height: 14px; }
+.pg-quests ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pg-quests li { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 16px; background: var(--surface-2); border: 2px solid #e2eef9; }
+.q-ico { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: none; background: var(--accent-grad); color: #fff; box-shadow: 0 3px 0 #0f6fb8; }
+.q-ico svg.i { width: 18px; height: 18px; stroke-width: 2.4; }
+.q-main { flex: 1; min-width: 0; }
+.q-main b { display: block; font-family: var(--display); font-weight: 600; font-size: 15.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.q-bar { height: 7px; border-radius: 99px; background: #d6e6f5; overflow: hidden; margin-top: 5px; }
+.q-bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent-grad); }
+.q-prog { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.q-xp { font-family: var(--display); font-weight: 600; font-size: 13px; color: #c46b00; background: #fff1d6; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.pg-quests li.done { background: #e9f9f2; border-color: #c4ecdb; }
+.pg-quests li.done .q-ico { background: linear-gradient(180deg, #3ddca8, #17a97c); box-shadow: 0 3px 0 #0e8a63; }
+.pg-quests li.done .q-bar span { background: #17a97c; }
+.pg-quests li.done .q-prog { color: var(--success); font-weight: 600; }
+.pg-quests li.done b { color: var(--muted); }
+.q-bonus { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 0 4px; }
+.q-bonus svg.i { width: 16px; height: 16px; color: #f0a500; }
+.q-bonus.done { color: var(--success); font-weight: 600; }
+.progress-card { gap: 14px; padding: 20px 22px; }
+.home-main { align-items: end; }
+.pg-level { width: 76px; height: 76px; }
+.pg-level b { font-size: 32px; }
+
+/* Nach dem Spiel */
+.quest-done { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.qd { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; background: #e9f9f2; color: #0e7a58; font-weight: 600; font-size: 13.5px; }
+.qd svg.i { width: 16px; height: 16px; stroke-width: 2.6; }
+.qd b { margin-left: auto; font-family: var(--display); }
+.qd.bonus { background: #fff1d6; color: #a85a00; }
+
+@media (max-height: 780px) { .pg-stats { display: none; } .progress-card { gap: 10px; } }
