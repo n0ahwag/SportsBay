@@ -109,7 +109,7 @@ function handleMessage(clientId, msg) {
       break;
     case 'arm': game.arm(Number(msg.a) || 0); break;
     case 'throw': {
-      const r = game.throwBall({ power: Number(msg.power) || 0, spin: Number(msg.spin) || 0, dir: Number(msg.dir) || 0 });
+      const r = game.throwBall({ power: Number(msg.power) || 0, spin: Number(msg.spin) || 0, dir: Number(msg.dir) || 0, sens: String(msg.sens || 'mid') });
       if (r) net.send(clientId, { t: 'thrown', ...r });
       break;
     }
@@ -267,7 +267,7 @@ view.addEventListener('pointermove', (e) => {
 const endPointer = () => {
   if (!pointer.active) return;
   const r = pointer.end(performance.now(), view.clientHeight * 0.25);
-  if (r.ok) game.throwBall(r); else game.swingCancel(r.reason);
+  if (r.ok) game.throwBall({ ...r, sens: $('#localSens').value }); else game.swingCancel(r.reason);
 };
 view.addEventListener('pointerup', endPointer);
 view.addEventListener('pointercancel', endPointer);
@@ -285,6 +285,9 @@ setInterval(() => {
   if (held.has('a')) game.nudge('angle', -1);
   if (held.has('d')) game.nudge('angle', 1);
 }, 50);
+
+$('#localSens').value = localStorage.getItem('sb-sens-local') || 'mid';
+$('#localSens').addEventListener('change', (e) => localStorage.setItem('sb-sens-local', e.target.value));
 
 renderLobby();
 

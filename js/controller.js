@@ -1,11 +1,13 @@
 // Handy-Controller: Sensoren auslesen, Wurf erkennen, an den Bildschirm senden.
 import { ClientNet } from './net.js';
 import { GyroSwing, PointerSwing } from './motion.js';
-import { dirText, spinText } from './format.js';
+import { dirText, spinText, SENS, ballDeflection } from './format.js';
 
 function dirHtml(d) {
   const a = Math.abs(d || 0);
-  const cls = a < 1.5 ? 'good' : a < 4 ? 'ok' : 'bad';
+  // Farbe danach, wie stark die Kugel bei der gewählten Empfindlichkeit abgelenkt wird
+  const defl = Math.abs(ballDeflection(d || 0, sens));
+  const cls = defl < 0.6 ? 'good' : defl < 1.8 ? 'ok' : 'bad';
   return `<span class="dir ${cls}">${dirText(d || 0)}</span>`;
 }
 
@@ -21,6 +23,7 @@ const swipe = new PointerSwing();
 gyro.invertSpin = localStorage.getItem('sb-invert') === '1';
 let hasGyro = false;
 let forceSwipe = localStorage.getItem('sb-swipe') === '1';
+let sens = SENS[localStorage.getItem('sb-sens')] ? localStorage.getItem('sb-sens') : 'mid';
 let net = null;
 let state = null;
 let wakeLock = null;
@@ -226,7 +229,7 @@ const release = () => {
     out.innerHTML = `Kraft <b>${Math.round(r.power * 100)} %</b> · ${dirHtml(r.dir)}<br>${spinText(r.spin)}`;
   } else {
     out.textContent = 'Geworfen!';
-    net?.send({ t: 'throw', power: r.power, spin: r.spin, dir: r.dir });
+    net?.send({ t: 'throw', power: r.power, spin: r.spin, dir: r.dir, sens });
   }
 };
 hold.addEventListener('pointerup', release);
@@ -255,6 +258,26 @@ $('#meName').addEventListener('change', (e) => {
   localStorage.setItem('sb-name', n);
   net?.send({ t: 'rename', name: n });
 });
+
+// ---------- Empfindlichkeit ----------
+
+const SENS_NOTE = {
+  low: 'Kleine Abweichungen zählen nicht. Gut zum Einsteigen.',
+  mid: 'Schiefe Schwünge lenken die Kugel spürbar ab.',
+  high: 'Schon wenige Grad schief führen in die Rinne.',
+};
+function renderSens() {
+  for (const b of document.querySelectorAll('[data-sens]')) b.classList.toggle('on', b.dataset.sens === sens);
+  for (const n of document.querySelectorAll('[data-sens-note]')) n.textContent = SENS_NOTE[sens];
+}
+for (const b of document.querySelectorAll('[data-sens]')) {
+  b.addEventListener('click', () => {
+    sens = b.dataset.sens;
+    localStorage.setItem('sb-sens', sens);
+    renderSens();
+  });
+}
+renderSens();
 
 // ---------- Einstellungen ----------
 

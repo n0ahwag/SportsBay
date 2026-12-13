@@ -2,11 +2,9 @@
 import { LanePhysics } from './physics.js';
 import { LaneScene } from './scene.js';
 import { buildFrames, status, totalScore } from './score.js';
-import { dirText, spinText } from '../format.js';
+import { dirText, spinText, ballDeflection, SENS } from '../format.js';
 
 const AIM = { maxX: 0.42, stepX: 0.012, maxAngle: 3.2, stepAngle: 0.08 };
-// Wie stark die Schwungrichtung den Wurf ablenkt: 1° schief geschwungen = 0,5° Kugelrichtung (≈16 cm an den Pins)
-const DIR_GAIN = 0.5;
 const MAX_BALL_ANGLE = 8;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -120,18 +118,18 @@ export class BowlingGame {
     if (this.phase === 'aim') this.showHint(reason === 'weak' ? 'Zu schwach – kräftiger nach vorne schwingen und dabei loslassen!' : undefined);
   }
 
-  throwBall({ power, spin, dir }) {
+  throwBall({ power, spin, dir, sens }) {
     if (this.phase !== 'aim') return false;
     this.swinging = false;
     const speed = powerToSpeed(Math.max(0, Math.min(1, power)));
     const s = Math.max(-1, Math.min(1, spin || 0));
     const d = Math.max(-20, Math.min(20, Number(dir) || 0));
-    const angle = Math.max(-MAX_BALL_ANGLE, Math.min(MAX_BALL_ANGLE, this.aim.angle + d * DIR_GAIN));
+    const angle = Math.max(-MAX_BALL_ANGLE, Math.min(MAX_BALL_ANGLE, this.aim.angle + ballDeflection(d, sens)));
     this.phys.launch({ x: this.aim.x, angle, speed, spin: s });
     this.phase = 'rolling';
     this.hud.hint.classList.add('hidden');
     const kmh = Math.round(speed * 3.6);
-    this.hud.info.textContent = `${kmh} km/h · ${dirText(d)} · ${spinText(s)}`;
+    this.hud.info.textContent = `${kmh} km/h · ${dirText(d)} · ${spinText(s)} · ${(SENS[sens] || SENS.mid).label}`;
     this.hud.info.classList.remove('hidden');
     this.onBuzz?.(this.cur.id, 'release');
     this.emit();

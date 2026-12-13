@@ -32,6 +32,15 @@
   <div class="me"><span class="ballicon" id="meBall"></span><input id="meName" maxlength="14" aria-label="Name"></div>
   <ul id="lobbyList" class="plist"></ul>
   <button id="startBtn" class="primary big">Spiel starten</button>
+  <div class="sensbox">
+    <h2>Empfindlichkeit</h2>
+    <div class="seg" data-sens-group>
+      <button data-sens="low">Unempfindlich</button>
+      <button data-sens="mid">Empfindlich</button>
+      <button data-sens="high">Sehr empfindlich</button>
+    </div>
+    <p class="note" data-sens-note></p>
+  </div>
   <div class="practice">
     <h2>Probeschwung</h2>
     <p class="note">Zeig mit dem Handy zum Bildschirm, halte den Knopf, hol aus und schwinge gerade nach vorne. Beim Loslassen den Unterarm drehen wie einen Türknauf = Drall. Danach siehst du, wie gerade dein Wurf war.</p>
@@ -66,6 +75,15 @@
 <!-- Einstellungen -->
 <dialog id="settings">
   <h2>Einstellungen</h2>
+  <div class="sensbox">
+    <h3>Empfindlichkeit</h3>
+    <div class="seg" data-sens-group>
+      <button data-sens="low">Unempfindlich</button>
+      <button data-sens="mid">Empfindlich</button>
+      <button data-sens="high">Sehr empfindlich</button>
+    </div>
+    <p class="note" data-sens-note></p>
+  </div>
   <label class="tog"><input type="checkbox" id="optInvert"> Drall-Richtung umkehren</label>
   <label class="tog"><input type="checkbox" id="optSwipe"> Wisch-Steuerung statt Bewegung</label>
   <p class="note" id="sensorInfo"></p>

@@ -50,7 +50,7 @@ button.big { padding: 18px; font-size: 19px; }
 button:disabled { opacity: 0.5; }
 
 .me { display: flex; align-items: center; gap: 12px; }
-.me input { flex: 1; font-weight: 700; }
+.me input { flex: 1; min-width: 0; font-weight: 700; }
 .ballicon { display: inline-block; width: 22px; height: 22px; border-radius: 50%; flex: none; background: radial-gradient(circle at 35% 30%, #fff8, var(--c, var(--me)) 45%, #0006); }
 #meBall { width: 40px; height: 40px; }
 
@@ -100,3 +100,10 @@ dialog button { width: 100%; }
 .readout .dir.good { color: #8ff0c4; }
 .readout .dir.ok { color: var(--sun); }
 .readout .dir.bad { color: #ff9db0; }
+
+.sensbox { display: grid; gap: 8px; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: rgba(255, 255, 255, 0.06); border-radius: 14px; padding: 4px; }
+.seg button { border: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 700; padding: 10px 4px; border-radius: 10px; line-height: 1.2; }
+.seg button.on { background: linear-gradient(90deg, var(--sun), var(--coral)); color: #2a103f; }
+dialog .sensbox { margin-bottom: 16px; }
+dialog h3 { margin: 0; font-size: 14px; color: var(--muted); font-weight: 600; }

@@ -148,3 +148,7 @@ button:disabled { opacity: 0.4; cursor: default; transform: none; }
 #qrMini { position: absolute; top: 46px; right: 0; width: 190px; background: #fff; padding: 10px; border-radius: 14px; }
 #qrMini svg { width: 100%; height: auto; display: block; }
 @media (max-width: 1100px) { #scoreboard { left: 12px; transform: none; max-width: calc(100vw - 190px); } }
+
+.sens { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; font-size: 14px; color: var(--muted); }
+.sens select { background: rgba(255, 255, 255, 0.08); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; }
+.sens select option { color: #222; }
