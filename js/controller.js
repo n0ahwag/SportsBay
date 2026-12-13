@@ -1,6 +1,13 @@
 // Handy-Controller: Sensoren auslesen, Wurf erkennen, an den Bildschirm senden.
 import { ClientNet } from './net.js';
 import { GyroSwing, PointerSwing } from './motion.js';
+import { dirText, spinText } from './format.js';
+
+function dirHtml(d) {
+  const a = Math.abs(d || 0);
+  const cls = a < 1.5 ? 'good' : a < 4 ? 'ok' : 'bad';
+  return `<span class="dir ${cls}">${dirText(d || 0)}</span>`;
+}
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,7 +34,12 @@ if (!$('#room').value) $('#room').focus();
 async function enableSensors() {
   try {
     if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-      const res = await DeviceMotionEvent.requestPermission(); // iPhone: muss aus einem Tipp heraus passieren
+      // iPhone: muss direkt aus einem Tipp heraus passieren, deshalb beide Anfragen gleichzeitig
+      const asks = [DeviceMotionEvent.requestPermission()];
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        asks.push(DeviceOrientationEvent.requestPermission().catch(() => 'denied'));
+      }
+      const [res] = await Promise.all(asks);
       if (res !== 'granted') return false;
     }
   } catch { return false; }
@@ -46,6 +58,7 @@ async function enableSensors() {
 }
 
 window.addEventListener('devicemotion', (e) => gyro.feed(e.rotationRate, performance.now()));
+window.addEventListener('deviceorientation', (e) => gyro.setOrientation(e.beta, e.gamma));
 
 async function keepAwake() {
   try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* egal */ }
@@ -93,8 +106,7 @@ function onMessage(msg) {
   if (msg.t === 'state') { state = msg; render(); return; }
   if (msg.t === 'buzz') { navigator.vibrate?.(BUZZ[msg.kind] || 30); return; }
   if (msg.t === 'thrown') {
-    const sp = Math.abs(msg.spin) < 0.1 ? 'gerade' : `Drall ${msg.spin < 0 ? '↶ links' : 'rechts ↷'} ${Math.round(Math.abs(msg.spin) * 100)} %`;
-    $('#feedback').innerHTML = `<b>${msg.kmh} km/h</b> · ${sp}`;
+    $('#feedback').innerHTML = `<b>${msg.kmh} km/h</b> · ${dirHtml(msg.dir)}<br>${spinText(msg.spin)}`;
   }
 }
 
@@ -210,12 +222,11 @@ const release = () => {
     return;
   }
   navigator.vibrate?.(30);
-  const sp = Math.abs(r.spin) < 0.1 ? 'gerade' : `Drall ${r.spin < 0 ? '↶ links' : 'rechts ↷'} ${Math.round(Math.abs(r.spin) * 100)} %`;
   if (zoneMode === 'practice') {
-    out.innerHTML = `Kraft <b>${Math.round(r.power * 100)} %</b> · ${sp}`;
+    out.innerHTML = `Kraft <b>${Math.round(r.power * 100)} %</b> · ${dirHtml(r.dir)}<br>${spinText(r.spin)}`;
   } else {
     out.textContent = 'Geworfen!';
-    net?.send({ t: 'throw', power: r.power, spin: r.spin });
+    net?.send({ t: 'throw', power: r.power, spin: r.spin, dir: r.dir });
   }
 };
 hold.addEventListener('pointerup', release);

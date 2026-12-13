@@ -96,3 +96,7 @@ dialog h2 { margin-bottom: 14px; }
 .tog input { width: 22px; height: 22px; }
 dialog .note { margin-bottom: 14px; }
 dialog button { width: 100%; }
+.readout .dir { font-weight: 800; }
+.readout .dir.good { color: #8ff0c4; }
+.readout .dir.ok { color: var(--sun); }
+.readout .dir.bad { color: #ff9db0; }

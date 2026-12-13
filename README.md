@@ -14,11 +14,15 @@ Sportspiele im Browser, bei denen das **Handy der Controller** ist. Das erste Sp
 3. Im Probeschwung die Steuerung ausprobieren, dann **Spiel starten**.
 4. Bowlen:
    - **Position / Richtung** mit den Pfeiltasten auf dem Handy einstellen.
-   - Den großen **HALTEN**-Knopf gedrückt halten, ausholen, nach vorne schwingen und dabei **loslassen**.
-   - Schneller schwingen = schnellere Kugel. **Handgelenk beim Loslassen drehen** = Drall (Kurve).
+   - Mit dem Handy **zum Bildschirm zeigen** und den großen **HALTEN**-Knopf drücken. Diese Richtung gilt als „geradeaus“.
+   - Ausholen, nach vorne schwingen und dabei **loslassen**.
+   - Schneller schwingen = schnellere Kugel.
+   - **Schräg schwingen = schräger Wurf.** Schon wenige Grad schief führen in die Rinne, gerade schwingen ist also wichtig.
+   - **Unterarm beim Loslassen drehen wie einen Türknauf** = Drall (Kurve). Gegen den Uhrzeigersinn = Kurve nach links.
    - Halte das Handy gut fest!
 
 Ohne Handy (am Bildschirm): Maus oder Finger drücken, nach unten ziehen (ausholen), nach oben schnippen, loslassen.
+Schräg schnippen = schräger Wurf, ein Bogen am Ende = Drall.
 Mit den Pfeiltasten links/rechts verschiebst du die Position, mit A/D änderst du die Richtung.
 
 Falls die Kurve in die falsche Richtung geht: am Handy ⚙︎ → **Drall-Richtung umkehren**.
@@ -37,8 +41,10 @@ Falls die Kurve in die falsche Richtung geht: am Handy ⚙︎ → **Drall-Richtu
 
 - **Verbindung:** Der Bildschirm meldet sich beim kostenlosen PeerJS-Vermittlungsdienst unter einem Raumcode an.
   Das Handy verbindet sich darüber direkt (WebRTC) mit dem Bildschirm. Die Bewegungsdaten laufen danach direkt zwischen den Geräten.
-- **Schwungerkennung:** Die erste deutliche Drehbewegung nach dem Drücken gilt als Ausholen. Daraus ergibt sich die Schwungachse,
-  egal wie das Handy gehalten wird. Die Geschwindigkeit beim Vorschwung ergibt die Kraft, die Drehung um die Längsachse kurz vor dem Loslassen den Drall.
+- **Schwungerkennung:** Die erste deutliche Drehbewegung nach dem Drücken gilt als Ausholen. Die Geschwindigkeit beim Vorschwung ergibt die Kraft.
+  Ab dem Drücken wird die Lage des Handys im Raum mitgerechnet (Gyroskop plus Schwerkraftrichtung aus `deviceorientation`).
+  Der Schwung dreht um eine waagerechte Achse, daraus folgt die Schwungrichtung relativ zur Zeigerichtung beim Drücken.
+  Die Drehung um die senkrechte Achse kurz vor dem Loslassen (Unterarm drehen) ergibt den Drall. Das klappt unabhängig davon, wie das Handy gehalten wird.
 - **Vorbereitet für die Kamera:** Die Spiele bekommen fertige Ereignisse (Ausholen, Armwinkel, Wurf mit Kraft und Drall)
   statt roher Sensordaten. Kamera-Tracking kann später als weitere Eingabequelle dazukommen.
 

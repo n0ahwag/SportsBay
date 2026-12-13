@@ -4,21 +4,56 @@
 //
 // Ablauf: begin() beim Drücken, feed...() während der Bewegung, end() beim Loslassen.
 // armAngle (Grad): positiv = Arm hinten (Ausholen), negativ = Arm vorne.
-// end() liefert { ok, power (0..1), spin (-1..1), reason }.
+// end() liefert { ok, power (0..1), spin (-1..1), dir (Grad, + = rechts), reason }.
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export const SWING = {
   minForward: 110,   // Grad/s: darunter zählt es nicht als Wurf
   fullForward: 620,  // Grad/s: ab hier volle Kraft
-  twistFull: 75,     // Grad Handgelenk-Drehung für vollen Drall
+  twistFull: 75,     // Grad Unterarm-Drehung für vollen Drall
   twistDead: 8,      // Grad: kleine Drehungen ignorieren
+  maxDir: 20,        // Grad: größte gemessene Richtungsabweichung
 };
+
+const D2R = Math.PI / 180;
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const len = (a) => Math.hypot(a[0], a[1], a[2]);
+const norm = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+// Quaternionen [w, x, y, z]
+const qmul = (a, b) => [
+  a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+  a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+  a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+  a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
+];
+const qrot = (q, v) => {
+  const p = qmul(qmul(q, [0, v[0], v[1], v[2]]), [q[0], -q[1], -q[2], -q[3]]);
+  return [p[1], p[2], p[3]];
+};
+const qnorm = (q) => { const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1; return q.map((v) => v / l); };
+
+/** "Oben" im Koordinatensystem des Handys aus deviceorientation (beta, gamma in Grad). */
+export function upFromOrientation(beta, gamma) {
+  const b = beta * D2R, g = gamma * D2R;
+  return norm([-Math.cos(b) * Math.sin(g), Math.sin(b), Math.cos(b) * Math.cos(g)]);
+}
 
 export class GyroSwing {
   constructor() {
     this.invertSpin = false;
+    this.up = null; // aktuelle Richtung "oben" im Handy-System (aus deviceorientation)
     this.reset();
+  }
+
+  /** Aus einem deviceorientation-Event aufrufen. */
+  setOrientation(beta, gamma) {
+    if (beta === null || gamma === null || beta === undefined) return;
+    this.up = upFromOrientation(beta, gamma);
   }
 
   reset() {
@@ -28,12 +63,16 @@ export class GyroSwing {
     this.backAcc = [0, 0];
     this.armAngle = 0;
     this.lastT = 0;
+    this.q = [1, 0, 0, 0]; // Lage des Handys relativ zum Moment des Drückens
+    this.up0 = null;
   }
 
   begin() {
     this.reset();
     this.active = true;
     this.lastT = performance.now();
+    // Beim Drücken zeigt das Handy Richtung Bildschirm: das ist "geradeaus"
+    this.up0 = this.up ? [...this.up] : null;
   }
 
   /** rotationRate aus einem devicemotion-Event (alpha, beta, gamma in Grad/s). */
@@ -53,8 +92,41 @@ export class GyroSwing {
     }
     const along = this.back ? a * this.back[0] + b * this.back[1] : 0;
     this.armAngle = clamp(this.armAngle + along * dt, -120, 140);
-    this.samples.push({ t, along, g, dt });
+
+    // Drehgeschwindigkeit im Handy-System (x = beta, y = gamma, z = alpha), umgerechnet
+    // ins System vom Moment des Drückens. Daraus lässt sich die Schwungrichtung im Raum bestimmen.
+    const wDev = [b * D2R, g * D2R, a * D2R];
+    const wRef = qrot(this.q, wDev);
+    const ang = len(wDev) * dt;
+    if (ang > 0) {
+      const ax = norm(wDev), s = Math.sin(ang / 2);
+      this.q = qnorm(qmul(this.q, [Math.cos(ang / 2), ax[0] * s, ax[1] * s, ax[2] * s]));
+    }
+    this.samples.push({ t, along, g, dt, wRef });
     if (this.samples.length > 400) this.samples.shift();
+  }
+
+  /** Richtung des Vorschwungs relativ zu "geradeaus" in Grad (positiv = rechts), oder null. */
+  direction(recent) {
+    const u = this.up0;
+    if (!u) return null;
+    // Hand bewegt sich in Richtung d = oben x w (Pendel um die Schulter)
+    let acc = [0, 0, 0];
+    const peak = Math.max(...recent.map((s) => -s.along), 1);
+    for (const s of recent) {
+      if (-s.along < peak * 0.5) continue;
+      const wh = sub(s.wRef, scale(u, dot(s.wRef, u)));
+      acc = [acc[0] + cross(u, wh)[0], acc[1] + cross(u, wh)[1], acc[2] + cross(u, wh)[2]];
+    }
+    if (len(acc) < 1e-6) return null;
+    const d = norm(acc);
+    // "Geradeaus" = Richtung, in die das Handy beim Drücken zeigte (Oberkante, sonst Rückseite)
+    let f = sub([0, 1, 0], scale(u, u[1]));
+    if (len(f) < 0.5) f = sub([0, 0, -1], scale(u, -u[2]));
+    f = norm(f);
+    if (dot(d, f) < 0) f = scale(f, -1); // Handy wurde andersherum gehalten
+    const r = cross(f, u);
+    return Math.atan2(dot(d, r), dot(d, f)) / D2R;
   }
 
   end(t = performance.now()) {
@@ -67,15 +139,23 @@ export class GyroSwing {
     for (const s of recent) forward = Math.max(forward, -s.along);
     if (forward < SWING.minForward) return { ok: false, reason: 'weak', forward };
 
-    // Handgelenk-Drehung kurz vor dem Loslassen = Drall
+    // Drall = Unterarm drehen wie einen Türknauf, kurz vor dem Loslassen.
+    // Der Arm hängt dabei senkrecht, also ist das eine Drehung um die senkrechte Achse.
+    // Der Schwung selbst dreht nur um waagerechte Achsen, deshalb stören sich die beiden nicht.
+    // Gegen den Uhrzeigersinn (von oben) = Kurve nach links.
     let twist = 0;
-    for (const s of this.samples) if (t - s.t <= 300) twist += s.g * s.dt;
+    for (const s of this.samples) {
+      if (t - s.t > 300) continue;
+      twist += this.up0 ? -dot(s.wRef, this.up0) / D2R * s.dt : s.g * s.dt;
+    }
     if (this.invertSpin) twist = -twist;
     const spin = Math.abs(twist) < SWING.twistDead ? 0
       : clamp((twist - Math.sign(twist) * SWING.twistDead) / SWING.twistFull, -1, 1);
 
     const power = clamp((forward - SWING.minForward) / (SWING.fullForward - SWING.minForward), 0, 1);
-    return { ok: true, power, spin, forward, twist };
+    const raw = this.direction(recent);
+    const dir = raw === null ? 0 : clamp(raw, -SWING.maxDir, SWING.maxDir);
+    return { ok: true, power, spin, dir, forward, twist };
   }
 }
 
@@ -121,7 +201,15 @@ export class PointerSwing {
     const vx = (b.x - a.x) / dtt * (220 / scale);
     if (vy < 0.35) return { ok: false, reason: 'weak' };
     const power = clamp((vy - 0.35) / (2.6 - 0.35), 0, 1);
-    const spin = clamp((vx / Math.max(vy, 0.5)) * 1.6, -1, 1);
-    return { ok: true, power, spin: Math.abs(spin) < 0.08 ? 0 : spin };
+    // Richtung: Winkel des Schnippens (schräg nach oben = schräger Wurf)
+    const dir = clamp(Math.atan2(vx, vy) / D2R, -SWING.maxDir, SWING.maxDir);
+    // Drall: Krümmung am Ende (seitliche Geschwindigkeit ändert sich)
+    let spin = 0;
+    if (pts.length >= 4) {
+      const m = pts[Math.floor(pts.length / 2)];
+      const v1 = (m.x - a.x) / Math.max(8, m.t - a.t), v2 = (b.x - m.x) / Math.max(8, b.t - m.t);
+      spin = clamp(((v2 - v1) / Math.max(vy, 0.5)) * 1.5, -1, 1);
+    }
+    return { ok: true, power, spin: Math.abs(spin) < 0.1 ? 0 : spin, dir };
   }
 }

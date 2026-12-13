@@ -109,7 +109,7 @@ function handleMessage(clientId, msg) {
       break;
     case 'arm': game.arm(Number(msg.a) || 0); break;
     case 'throw': {
-      const r = game.throwBall({ power: Number(msg.power) || 0, spin: Number(msg.spin) || 0 });
+      const r = game.throwBall({ power: Number(msg.power) || 0, spin: Number(msg.spin) || 0, dir: Number(msg.dir) || 0 });
       if (r) net.send(clientId, { t: 'thrown', ...r });
       break;
     }
