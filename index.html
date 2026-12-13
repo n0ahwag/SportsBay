@@ -61,14 +61,7 @@
         <button id="optionsBtn" class="menu-btn"><i data-art="options"></i><span>Optionen<small>Ton, Vollbild, Steuerung</small></span></button>
       </nav>
 
-      <div class="games-bubble">
-        <p id="gameBlurb"><b>Bowling</b> mit dem Handy als Kugel: ausholen, schwingen, loslassen. Mit Drall aus dem Handgelenk.<br><span>1–8 Spieler · lokal oder online</span></p>
-        <div class="game-tiles">
-          <button class="game-tile on" data-game="bowling"><span class="tile-art"><i data-art="bowling"></i></span><b>Bowling</b></button>
-          <div class="game-tile soon" data-nav><span class="tile-art pink"><i data-art="pingpong"></i></span><b>Tischtennis</b><span class="soon-tag">Bald</span></div>
-          <div class="game-tile soon" data-nav><span class="tile-art green"><i data-art="frisbee"></i></span><b>Frisbee</b><span class="soon-tag">Bald</span></div>
-        </div>
-      </div>
+      <div class="progress-card" id="progressCard" data-nav title="Profil öffnen"></div>
     </div>
 
     <footer class="home-bottom">
@@ -87,7 +80,7 @@
     <header class="lobby-head">
       <div class="head-left">
         <button class="back-btn" data-home><i data-icon="left"></i>Zurück</button>
-        <div class="head-title"><span class="eyebrow">Lokal · Bowling</span><h1>Spieler verbinden</h1></div>
+        <div class="head-title"><span class="eyebrow">Lokal spielen</span><h1>Spieler verbinden</h1></div>
       </div>
       <button class="account-chip" data-account></button>
     </header>
@@ -110,7 +103,13 @@
       </section>
 
       <section class="panel players">
-        <div class="panel-head"><h2>Spieler</h2><span id="playerCount" class="count">0 / 4</span></div>
+        <div class="panel-head"><h2>Spiel wählen</h2></div>
+        <div class="game-tiles sm" data-game-pick>
+            <button class="game-tile on" data-game="bowling"><span class="tile-art"><i data-art="bowling"></i></span><b>Bowling</b></button>
+            <button class="game-tile soon" data-soon><span class="tile-art pink"><i data-art="pingpong"></i></span><b>Tischtennis</b><span class="soon-tag">Bald</span></button>
+            <button class="game-tile soon" data-soon><span class="tile-art green"><i data-art="frisbee"></i></span><b>Frisbee</b><span class="soon-tag">Bald</span></button>
+          </div>
+        <div class="panel-head mt"><h2>Spieler</h2><span id="playerCount" class="count">0 / 4</span></div>
         <ul id="slots" class="slots"></ul>
         <div class="setting">
           <div>
@@ -138,7 +137,7 @@
     <header class="lobby-head">
       <div class="head-left">
         <button class="back-btn" data-home><i data-icon="left"></i>Zurück</button>
-        <div class="head-title"><span class="eyebrow">Online · Bowling</span><h1>Lobby finden</h1></div>
+        <div class="head-title"><span class="eyebrow">Online spielen</span><h1>Lobby finden</h1></div>
       </div>
       <button class="account-chip" data-account></button>
     </header>
@@ -146,6 +145,14 @@
     <div class="online-grid">
       <section class="panel create">
         <div class="panel-head"><h2>Neue Lobby</h2></div>
+        <div class="field">
+          <span class="field-label">Spiel</span>
+          <div class="game-tiles sm" data-game-pick>
+            <button class="game-tile on" data-game="bowling"><span class="tile-art"><i data-art="bowling"></i></span><b>Bowling</b></button>
+            <button class="game-tile soon" data-soon><span class="tile-art pink"><i data-art="pingpong"></i></span><b>Tischtennis</b><span class="soon-tag">Bald</span></button>
+            <button class="game-tile soon" data-soon><span class="tile-art green"><i data-art="frisbee"></i></span><b>Frisbee</b><span class="soon-tag">Bald</span></button>
+          </div>
+        </div>
         <label class="field">
           <span class="field-label">Name der Lobby</span>
           <input id="lobbyName" class="input" maxlength="32" autocomplete="off" placeholder="z. B. Freitagsbowling">

@@ -830,8 +830,42 @@ function renderAccount() {
   $('#colorPick').innerHTML = PROFILE_COLORS.map((c) => `<button class="color-dot ${u?.color === c ? 'on' : ''}" data-color="${c}" style="--c:${c}" title="Farbe wählen"></button>`).join('');
   renderStats(u);
   renderRewards(u);
+  renderProgress();
   renderRankCard(u);
   if (view === 'online') renderRankedHint();
+}
+
+/** Startseite: Level, XP bis zum nächsten Level, nächste Belohnungen, kurze Statistik */
+function renderProgress() {
+  const u = userData();
+  const xp = u?.xp ?? 0;
+  const lv = levelInfo(xp);
+  const name = u?.name || localStorage.getItem('sb-screen-name') || 'Gast';
+  const next = UNLOCKS.filter((x) => x.level > lv.level).slice(0, 3);
+  const st = u?.stats?.bowling || {};
+  const rk = u?.ranked?.bowling;
+  const rankTxt = !u || u.guest ? 'mit Google' : lv.level < 3 ? 'ab Level 3' : rk ? `${tierOf(rk.rating).name} · ${rk.rating}` : 'noch offen';
+  const rewards = next.map((x) => {
+    const ico = x.kind === 'ball' ? `<span class="ball-sw ${x.id}"></span>` : `<span class="rw-ico">${icon(x.kind === 'feature' ? 'trophy' : 'plus')}</span>`;
+    return `<li>${ico}<div><b>${esc(x.name)}</b><span>${x.kind === 'ball' ? 'Kugel' : x.kind === 'feature' ? 'Funktion' : 'Spiel'}</span></div><span class="rw-lvl">Lv ${x.level}</span></li>`;
+  }).join('');
+  $('#progressCard').innerHTML = `
+    <div class="pg-head">
+      <span class="pg-level"><small>Level</small><b>${lv.level}</b></span>
+      <div class="pg-main">
+        <div class="pg-name">${esc(name)}<span>${u && !u.guest ? 'Google-Konto' : 'Gast-Profil'}</span></div>
+        <div class="xpbar lg"><span style="width:${Math.round(lv.pct * 100)}%"></span></div>
+        <div class="pg-xp">${lv.level >= 50 ? 'Höchstes Level erreicht' : `<b>${lv.into}</b> / ${lv.need} XP · noch <b>${lv.need - lv.into} XP</b> bis Level ${lv.level + 1}`}</div>
+      </div>
+    </div>
+    ${rewards ? `<div class="pg-sub"><span class="eyebrow">Nächste Belohnungen</span><ul class="pg-rewards">${rewards}</ul></div>` : ''}
+    <div class="pg-stats">
+      <div><b>${st.games || 0}</b><span>Spiele</span></div>
+      <div><b>${st.best || '–'}</b><span>Bestes Spiel</span></div>
+      <div><b>${st.strikes || 0}</b><span>Strikes</span></div>
+      <div><b class="sm">${rankTxt}</b><span>Ranked</span></div>
+    </div>
+    ${!u?.loaded || !st.games ? '<p class="pg-tip">Jedes beendete Spiel bringt XP: Strikes, Spares, Punkte und Siege zählen extra.</p>' : ''}`;
 }
 
 function renderStats(u) {
@@ -1044,7 +1078,10 @@ $('#optFs').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen?.();
 });
-for (const t of document.querySelectorAll('.game-tile.soon')) t.addEventListener('click', () => toast('Dieses Spiel kommt bald. Es wird mit Level 12 freigeschaltet.'));
+// Spielauswahl in lokaler Lobby und beim Erstellen einer Online-Lobby (bisher gibt es nur Bowling)
+for (const t of document.querySelectorAll('[data-soon]')) t.addEventListener('click', () => toast('Dieses Spiel kommt bald. Es wird mit Level 12 freigeschaltet.'));
+$('#progressCard').addEventListener('click', () => openProfile());
+renderProgress();
 
 // ---------- Start ----------
 
