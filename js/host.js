@@ -4,6 +4,10 @@ import { HostNet, peerParamsSuffix } from './net.js';
 import { Sound } from './sound.js';
 import { PointerSwing } from './motion.js';
 import { BowlingGame } from './bowling/game.js';
+import { icon, hydrateIcons, PIN_MARK } from './icons.js';
+
+hydrateIcons();
+for (const el of document.querySelectorAll('[data-pin]')) el.innerHTML = PIN_MARK;
 
 const COLORS = ['#ff5a5f', '#2ec4b6', '#ffb400', '#8a6cff'];
 const MAX_PLAYERS = 4;
@@ -60,6 +64,10 @@ const net = new HostNet({
     setTimeout(() => location.reload(), 6000);
   },
 });
+
+function initial(name) {
+  return (String(name).trim()[0] || '?').toUpperCase();
+}
 
 function cleanName(n) {
   return String(n || '').replace(/\s+/g, ' ').trim().slice(0, 14);
@@ -147,28 +155,33 @@ function showJoinInfo(room) {
   qr.make();
   const svg = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
   $('#qr').innerHTML = svg;
-  $('#qrMini').innerHTML = svg;
+  $('#qrMini .qr-pop-code').innerHTML = svg;
   $('#roomCode').textContent = room;
   $('#roomMini').textContent = room;
   $('#joinUrl').textContent = url.replace(/^https?:\/\//, '').replace(/\?.*$/, '');
   $('#joinUrl').title = url;
   const insecure = location.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(location.hostname);
   $('#joinStatus').textContent = insecure
-    ? 'Hinweis: Diese Seite läuft ohne HTTPS – iPhones geben dann keine Bewegungssensoren frei.'
-    : 'Handy-Kamera auf den QR-Code richten. Kein App-Download nötig.';
+    ? 'Diese Seite läuft ohne HTTPS. iPhones geben dann keine Bewegungssensoren frei.'
+    : 'Kein App-Download nötig. Bis zu 4 Spieler.';
+  $('#joinStatus').classList.toggle('warn', insecure);
 }
 
 function renderLobby() {
   const slots = [];
   for (let i = 0; i < MAX_PLAYERS; i++) {
     const p = players[i];
-    if (!p) { slots.push('<li class="slot empty"><span class="ph">frei</span></li>'); continue; }
-    const st = !p.clientId ? '🖱️ ohne Handy' : p.connected ? '📱 verbunden' : '📱 getrennt …';
-    slots.push(`<li class="slot" style="--c:${p.color}"><span class="ball"></span><span class="nm">${esc(p.name)}</span>
-      <span class="st ${p.clientId && !p.connected ? 'off' : ''}">${st}</span>
-      ${mode !== 'game' ? `<button class="x" data-rm="${p.id}" title="Entfernen">✕</button>` : ''}</li>`);
+    if (!p) { slots.push('<li class="slot empty"><span class="avatar empty"></span>Freier Platz</li>'); continue; }
+    const st = !p.clientId
+      ? `<span class="chip">${icon('mouse')}Maus oder Finger</span>`
+      : p.connected ? `<span class="chip ok"><span class="dot"></span>Handy verbunden</span>`
+        : `<span class="chip bad"><span class="dot"></span>Handy getrennt</span>`;
+    slots.push(`<li class="slot"><span class="avatar" style="--c:${p.color}">${esc(initial(p.name))}</span>
+      <div class="slot-main"><span class="nm">${esc(p.name)}</span>${st}</div>
+      ${mode !== 'game' ? `<button class="icon-btn rm" data-rm="${p.id}" title="Entfernen">${icon('close')}</button>` : ''}</li>`);
   }
   $('#slots').innerHTML = slots.join('');
+  $('#playerCount').textContent = `${players.length} / ${MAX_PLAYERS}`;
   $('#startBtn').disabled = players.length === 0;
   $('#guestBtn').disabled = players.length >= MAX_PLAYERS;
 }
@@ -203,9 +216,10 @@ function startGame() {
 
 function showResults() {
   mode = 'over';
-  const medals = ['🥇', '🥈', '🥉', '🎳'];
-  $('#ranking').innerHTML = game.ranking.map((p, i) =>
-    `<li style="--c:${p.color}"><span class="md">${medals[i] || ''}</span><span class="nm">${esc(p.name)}</span><span class="pts">${p.total}</span></li>`).join('');
+  const r = game.ranking;
+  $('#winnerLine').textContent = r.length > 1 ? `${r[0].name} gewinnt!` : `${r[0].total} Punkte`;
+  $('#ranking').innerHTML = r.map((p, i) =>
+    `<li><span class="pos">${i + 1}</span><span class="avatar sm" style="--c:${p.color}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}</span><span class="pts">${p.total}</span></li>`).join('');
   setTimeout(() => $('#results').classList.remove('hidden'), 1200);
   renderLobby();
 }
@@ -226,7 +240,8 @@ $('#lobbyBtn').addEventListener('click', backToLobby);
 // ---------- Ton, Vollbild ----------
 
 function updateSoundBtn() {
-  $('#soundBtn').textContent = sound.muted || !sound.ready ? '🔇' : '🔊';
+  const on = !(sound.muted || !sound.ready);
+  if ($('#soundBtn').dataset.on !== String(on)) { $('#soundBtn').innerHTML = icon(on ? 'volume' : 'mute'); $('#soundBtn').dataset.on = String(on); }
   $('#soundBtn').title = !sound.ready ? 'Klicken für Ton' : sound.muted ? 'Ton an' : 'Ton aus';
 }
 $('#soundBtn').addEventListener('click', (e) => {
@@ -267,7 +282,7 @@ view.addEventListener('pointermove', (e) => {
 const endPointer = () => {
   if (!pointer.active) return;
   const r = pointer.end(performance.now(), view.clientHeight * 0.25);
-  if (r.ok) game.throwBall({ ...r, sens: $('#localSens').value }); else game.swingCancel(r.reason);
+  if (r.ok) game.throwBall({ ...r, sens: localSens }); else game.swingCancel(r.reason);
 };
 view.addEventListener('pointerup', endPointer);
 view.addEventListener('pointercancel', endPointer);
@@ -286,8 +301,14 @@ setInterval(() => {
   if (held.has('d')) game.nudge('angle', 1);
 }, 50);
 
-$('#localSens').value = localStorage.getItem('sb-sens-local') || 'mid';
-$('#localSens').addEventListener('change', (e) => localStorage.setItem('sb-sens-local', e.target.value));
+let localSens = localStorage.getItem('sb-sens-local') || 'mid';
+function renderLocalSens() {
+  for (const b of document.querySelectorAll('#localSensSeg button')) b.classList.toggle('on', b.dataset.v === localSens);
+}
+for (const b of document.querySelectorAll('#localSensSeg button')) {
+  b.addEventListener('click', () => { localSens = b.dataset.v; localStorage.setItem('sb-sens-local', localSens); renderLocalSens(); });
+}
+renderLocalSens();
 
 renderLobby();
 

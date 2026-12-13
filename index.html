@@ -4,8 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SportsBay Bowling</title>
-<meta name="theme-color" content="#140d24">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎳</text></svg>">
+<meta name="theme-color" content="#0d0b1a">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='7' fill='%23ff5f6d'/><path fill='white' transform='translate(4.2 3.6) scale(.65)' d='M12 1.8c1.6 0 2.5 1.3 2.5 3 0 1.3-.6 2.2-.9 3.1-.2.6.2 1.2.7 2 .9 1.4 2 3.2 2 5.8 0 3.3-1.6 5.8-2.3 6.6-.3.3-.6.5-1 .5H11c-.4 0-.7-.2-1-.5-.7-.8-2.3-3.3-2.3-6.6 0-2.6 1.1-4.4 2-5.8.5-.8.9-1.4.7-2-.3-.9-.9-1.8-.9-3.1 0-1.7.9-3 2.5-3z'/></svg>">
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/screen.css">
 <script type="importmap">
 { "imports": { "three": "./lib/three.module.js", "cannon-es": "./lib/cannon-es.js" } }
@@ -18,66 +21,79 @@
 <!-- Spielanzeige -->
 <div id="hud" class="hidden">
   <div id="scoreboard"></div>
-  <div id="turn"></div>
-  <div id="hint" class="hidden"></div>
+  <div id="turn" class="hud-card"></div>
+  <div id="hint" class="hud-chip hidden"></div>
   <div id="big" class="big"></div>
-  <div id="info" class="hidden"></div>
+  <div id="info" class="hud-chip info hidden"></div>
 </div>
 
 <div id="topbar" class="hidden">
-  <button id="qrMiniBtn" title="QR-Code zum Beitreten">📱 <span id="roomMini">····</span></button>
-  <button id="soundBtn" title="Ton">🔇</button>
-  <button id="fsBtn" title="Vollbild">⛶</button>
-  <div id="qrMini" class="hidden"></div>
+  <button id="qrMiniBtn" class="icon-btn wide" title="QR-Code zum Beitreten"><i data-icon="qr"></i><span id="roomMini">····</span></button>
+  <button id="soundBtn" class="icon-btn" title="Ton"></button>
+  <button id="fsBtn" class="icon-btn" title="Vollbild"><i data-icon="expand"></i></button>
+  <div id="qrMini" class="qr-pop hidden">
+    <div class="qr-pop-code"></div>
+    <div class="qr-pop-text">Zum Mitspielen scannen</div>
+  </div>
 </div>
 
 <!-- Lobby -->
 <section id="lobby" class="overlay">
-  <div class="card">
-    <header>
-      <div class="logo">Sports<span>Bay</span></div>
-      <div class="game">🎳 Bowling</div>
+  <div class="lobby">
+    <header class="lobby-head">
+      <div class="brand brand-lg"><span class="mark" data-pin></span><span>Sports<b>Bay</b></span></div>
+      <div class="mode"><span class="eyebrow">Spiel</span><span class="mode-name">Bowling</span></div>
     </header>
-    <div class="cols">
-      <div class="join">
-        <h2>Handy als Controller</h2>
-        <div id="qr" class="qr"><div class="spinner"></div></div>
-        <div class="code">Raumcode <b id="roomCode">····</b></div>
-        <div class="url" id="joinUrl"></div>
-        <p id="joinStatus" class="small">Verbinde mit dem Vermittlungsdienst …</p>
-      </div>
-      <div class="players">
-        <h2>Spieler</h2>
-        <ul id="slots"></ul>
-        <div class="btns">
-          <button id="guestBtn" class="ghost">+ Spieler ohne Handy</button>
-          <button id="startBtn" class="primary" disabled>Spiel starten</button>
+
+    <div class="lobby-grid">
+      <section class="panel join">
+        <div class="panel-head"><h2>Mitspielen</h2></div>
+        <div class="qr-card"><div id="qr" class="qr"><div class="spinner"></div></div></div>
+        <div class="room">
+          <span class="eyebrow">Raumcode</span>
+          <span id="roomCode" class="room-code">····</span>
+          <span class="url" id="joinUrl"></span>
         </div>
-        <label class="sens">Empfindlichkeit für Spieler ohne Handy
-          <select id="localSens">
-            <option value="low">Unempfindlich</option>
-            <option value="mid">Empfindlich</option>
-            <option value="high">Sehr empfindlich</option>
-          </select>
-        </label>
-        <ol class="howto">
-          <li>QR-Code mit der Handy-Kamera scannen</li>
-          <li>Handy wie eine Bowlingkugel halten</li>
-          <li>Zum Bildschirm zeigen, Knopf halten, ausholen, gerade schwingen, loslassen</li>
+        <ol class="steps">
+          <li><span>1</span>QR-Code mit der Handy-Kamera scannen</li>
+          <li><span>2</span>Namen eingeben und Bewegung erlauben</li>
+          <li><span>3</span>Zum Bildschirm zeigen, Knopf halten, schwingen</li>
         </ol>
-      </div>
+        <p id="joinStatus" class="status-line">Verbinde mit dem Vermittlungsdienst …</p>
+      </section>
+
+      <section class="panel players">
+        <div class="panel-head"><h2>Spieler</h2><span id="playerCount" class="count">0 / 4</span></div>
+        <ul id="slots" class="slots"></ul>
+        <div class="setting">
+          <div>
+            <div class="setting-name">Empfindlichkeit ohne Handy</div>
+            <div class="setting-desc">Wie stark schiefe Würfe per Maus oder Finger abweichen</div>
+          </div>
+          <div class="seg" id="localSensSeg">
+            <button data-v="low">Unempfindlich</button>
+            <button data-v="mid">Empfindlich</button>
+            <button data-v="high">Sehr empfindlich</button>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="guestBtn" class="btn btn-secondary"><i data-icon="plus"></i>Spieler ohne Handy</button>
+          <button id="startBtn" class="btn btn-primary" disabled>Spiel starten<i data-icon="right"></i></button>
+        </div>
+      </section>
     </div>
   </div>
 </section>
 
 <!-- Ergebnis -->
 <section id="results" class="overlay hidden">
-  <div class="card narrow">
-    <h1>Spiel vorbei!</h1>
-    <ol id="ranking"></ol>
-    <div class="btns">
-      <button id="lobbyBtn" class="ghost">Spieler ändern</button>
-      <button id="againBtn" class="primary">Nochmal spielen</button>
+  <div class="panel result-card">
+    <span class="eyebrow">Endstand</span>
+    <h1 id="winnerLine">Spiel vorbei</h1>
+    <ol id="ranking" class="ranking"></ol>
+    <div class="actions">
+      <button id="lobbyBtn" class="btn btn-secondary"><i data-icon="users"></i>Spieler ändern</button>
+      <button id="againBtn" class="btn btn-primary"><i data-icon="refresh"></i>Nochmal spielen</button>
     </div>
   </div>
 </section>

@@ -61,8 +61,8 @@ export class BowlingGame {
     this.phase = 'aim';
     this.buzzedHit = false;
     const st = status(p.rolls);
-    this.hud.turn.innerHTML = `<span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}</b>
-      <span class="sub">Frame ${st.frame + 1} · ${st.ball + 1}. Wurf</span>`;
+    this.hud.turn.innerHTML = `<span class="avatar" style="--c:${p.color}">${esc((p.name.trim()[0] || '?').toUpperCase())}</span>
+      <div><div class="who">${esc(p.name)}</div><div class="sub">Frame ${st.frame + 1} · ${st.ball + 1}. Wurf</div></div>`;
     this.showHint();
     this.renderScoreboard();
     this.onBuzz?.(p.id, 'turn');
@@ -234,7 +234,7 @@ export class BowlingGame {
       }).join('');
       return `<tr class="${active ? 'active' : ''}"><th><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</th>${cells}<td class="tot">${totalScore(p.rolls)}</td></tr>`;
     }).join('');
-    const head = `<tr><th></th>${Array.from({ length: 10 }, (_, i) => `<td class="fh">${i + 1}</td>`).join('')}<td class="fh">Σ</td></tr>`;
+    const head = `<tr class="head"><th></th>${Array.from({ length: 10 }, (_, i) => `<td class="fh">${i + 1}</td>`).join('')}<td class="fh">Σ</td></tr>`;
     this.hud.scoreboard.innerHTML = `<table>${head}${rows}</table>`;
   }
 }

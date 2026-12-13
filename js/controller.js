@@ -2,6 +2,11 @@
 import { ClientNet } from './net.js';
 import { GyroSwing, PointerSwing } from './motion.js';
 import { dirText, spinText, SENS, ballDeflection } from './format.js';
+import { icon, hydrateIcons, PIN_MARK } from './icons.js';
+
+hydrateIcons();
+for (const el of document.querySelectorAll('[data-pin]')) el.innerHTML = PIN_MARK;
+const initial = (n) => (String(n || '').trim()[0] || '?').toUpperCase();
 
 function dirHtml(d) {
   const a = Math.abs(d || 0);
@@ -88,13 +93,13 @@ $('#joinBtn').addEventListener('click', async () => {
     room, clientId,
     hello: () => ({ name: localStorage.getItem('sb-name') || '' }),
     onStatus: (s) => {
-      const labels = { connecting: 'verbinde …', open: 'verbunden', closed: 'getrennt', notfound: 'Raum nicht gefunden', error: 'Fehler' };
-      $('#conn').textContent = labels[s] || s;
-      $('#conn').className = 'pill ' + (s === 'open' ? 'ok' : s === 'connecting' ? '' : 'bad');
+      const labels = { connecting: 'Verbinde …', open: 'Verbunden', closed: 'Getrennt', notfound: 'Nicht gefunden', error: 'Fehler' };
+      $('#conn').innerHTML = `<span class="dot"></span>${labels[s] || s}`;
+      $('#conn').className = 'chip ' + (s === 'open' ? 'ok' : s === 'connecting' ? '' : 'bad');
       if (s === 'notfound' && !state) {
         $('#joinErr').textContent = 'Kein Bildschirm mit diesem Code gefunden. Ist die Seite auf dem Laptop/iPad offen?';
         $('#joinBtn').disabled = false;
-        $('#joinBtn').textContent = "Los geht's";
+        $('#joinBtn').textContent = 'Beitreten';
       }
     },
     onMessage: onMessage,
@@ -122,28 +127,32 @@ function render() {
   if (!s) return;
   if (!s.you) {
     show('sPlay');
-    $('#turnBanner').textContent = s.mode === 'lobby' ? 'Die Runde ist voll (4 Spieler).' : 'Spiel läuft – beim nächsten Spiel bist du dabei.';
+    $('#turnBanner').innerHTML = s.mode === 'lobby'
+      ? '<span class="eyebrow">Lobby</span><div class="title">Die Runde ist voll</div>'
+      : '<span class="eyebrow">Spiel läuft</span><div class="title">Beim nächsten Spiel bist du dabei</div>';
     $('#turnBanner').className = 'banner';
     $('#aim').classList.add('hidden');
     setThrowZone(false);
     return;
   }
   document.documentElement.style.setProperty('--me', s.you.color);
-  $('#meBall').style.background = s.you.color;
+  $('#meBall').style.setProperty('--c', s.you.color);
+  $('#meBall').textContent = initial(s.you.name);
   if (document.activeElement !== $('#meName')) $('#meName').value = s.you.name;
 
   if (s.mode === 'lobby') {
     show('sLobby');
     $('#lobbyList').innerHTML = s.players.map((p) =>
-      `<li style="--c:${p.color}"><span class="ballicon"></span>${esc(p.name)}${p.id === s.you.id ? ' <i>(du)</i>' : ''}${p.phone ? '' : ' <i>🖱️</i>'}</li>`).join('');
+      `<li><span class="avatar sm" style="--c:${p.color}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}</span>${p.id === s.you.id ? '<span class="tag">Du</span>' : ''}${p.phone ? '' : `<span class="chip">${icon('mouse')}</span>`}</li>`).join('');
     setThrowZone(true, 'practice');
     return;
   }
   if (s.mode === 'over') {
     show('sOver');
-    const medals = ['🥇', '🥈', '🥉', '🎳'];
-    $('#rank').innerHTML = (s.ranking || []).map((p, i) =>
-      `<li style="--c:${p.color}"><span>${medals[i] || ''}</span>${esc(p.name)}<b>${p.total}</b></li>`).join('');
+    const r = s.ranking || [];
+    $('#overTitle').textContent = r.length > 1 ? `${r[0].name} gewinnt!` : r.length ? `${r[0].total} Punkte` : 'Spiel vorbei';
+    $('#rank').innerHTML = r.map((p, i) =>
+      `<li><span class="pos">${i + 1}</span><span class="avatar sm" style="--c:${p.color}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}</span><span class="pts">${p.total}</span></li>`).join('');
     setThrowZone(false);
     return;
   }
@@ -153,18 +162,20 @@ function render() {
   const mine = g.turn && g.turn.playerId === s.you.id;
   const banner = $('#turnBanner');
   if (s.canControl) {
-    banner.innerHTML = mine ? `Du bist dran! <small>Frame ${g.turn.frame} · ${g.turn.ball}. Wurf</small>`
-      : `Für <b>${esc(g.turn.name)}</b> werfen <small>Frame ${g.turn.frame} · ${g.turn.ball}. Wurf</small>`;
+    const fr = `<span class="eyebrow">Frame ${g.turn.frame} · ${g.turn.ball}. Wurf</span>`;
+    banner.innerHTML = mine ? `${fr}<div class="title">Du bist dran</div>`
+      : `${fr}<div class="title">Für ${esc(g.turn.name)} werfen</div>`;
     banner.className = 'banner go';
   } else if (g.turn) {
-    banner.innerHTML = g.phase === 'over' ? 'Fertig!' : mine ? `Kugel rollt … <small>${esc(g.lastText || '')}</small>`
-      : `<b>${esc(g.turn.name)}</b> ist dran`;
+    banner.innerHTML = g.phase === 'over' ? '<span class="eyebrow">Spiel</span><div class="title">Fertig</div>'
+      : mine ? `<span class="eyebrow">${esc(g.lastText || 'Dein Wurf')}</span><div class="title">Kugel rollt …</div>`
+        : `<span class="eyebrow">Frame ${g.turn.frame}</span><div class="title">${esc(g.turn.name)} ist dran</div>`;
     banner.className = 'banner';
   }
   $('#aim').classList.toggle('hidden', !s.canControl);
   setThrowZone(s.canControl, 'game');
   $('#scoresMini').innerHTML = g.players.map((p) =>
-    `<li style="--c:${p.color}" class="${g.turn && p.id === g.turn.playerId ? 'cur' : ''}"><span class="ballicon"></span>${esc(p.name)}<b>${p.total}</b></li>`).join('');
+    `<li class="${g.turn && p.id === g.turn.playerId ? 'cur' : ''}"><span class="avatar sm" style="--c:${p.color}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}</span><b>${p.total}</b></li>`).join('');
 }
 
 // ---------- Wurf-Knopf ----------
@@ -176,7 +187,7 @@ function setThrowZone(on, kind) {
   zoneMode = on ? kind : null;
   $('#throwZone').classList.toggle('hidden', !on);
   $('#throwZone').classList.toggle('mini', kind === 'practice');
-  $('#holdBtn').querySelector('.lbl').textContent = useSwipe() ? 'WISCHEN' : 'HALTEN';
+  $('#holdBtn').querySelector('.lbl').textContent = useSwipe() ? 'Wischen' : 'Halten';
   $('#holdBtn').querySelector('.sub').textContent = useSwipe()
     ? 'drücken · nach unten ziehen · nach oben schnippen'
     : 'ausholen · schwingen · loslassen';
@@ -282,9 +293,13 @@ renderSens();
 // ---------- Einstellungen ----------
 
 function updateSensorInfo() {
-  $('#sensorInfo').textContent = hasGyro
-    ? 'Bewegungssensoren aktiv.'
-    : 'Keine Bewegungssensoren verfügbar (oder nicht erlaubt) – Wisch-Steuerung aktiv. Auf dem iPhone: Seite neu laden und „Erlauben“ tippen.';
+  const names = { spec: 'Standard', webkit: 'iPhone', specNeg: 'Standard (gespiegelt)', webkitNeg: 'iPhone (gespiegelt)' };
+  const det = gyro.lastDetect ? ' (erkannt)' : ' (vermutet, wird beim ersten Schwung geprüft)';
+  $('#sensorInfo').textContent = !hasGyro
+    ? 'Keine Bewegungssensoren verfügbar (oder nicht erlaubt), deshalb ist die Wisch-Steuerung aktiv. Auf dem iPhone: Seite neu laden und „Erlauben“ tippen.'
+    : !gyro.up
+      ? 'Bewegungssensoren aktiv, aber kein Lage-Sensor: Die Wurfrichtung kann nicht gemessen werden. Seite neu laden und Zugriff erlauben.'
+      : `Bewegungs- und Lage-Sensoren aktiv. Achsen-Belegung: ${names[gyro.axisMap] || gyro.axisMap}${det}.`;
   $('#optSwipe').checked = useSwipe();
   $('#optSwipe').disabled = !hasGyro;
 }

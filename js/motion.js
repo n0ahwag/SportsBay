@@ -43,10 +43,24 @@ export function upFromOrientation(beta, gamma) {
   return norm([-Math.cos(b) * Math.sin(g), Math.sin(b), Math.cos(b) * Math.cos(g)]);
 }
 
+// Wie rotationRate (alpha, beta, gamma) auf die Handy-Achsen (x, y, z) abgebildet wird.
+// Laut Web-Standard: alpha = z, beta = x, gamma = y. Safari auf dem iPhone liefert dagegen
+// alpha = x, beta = y, gamma = z, und je nach Browser-Version weicht auch Android ab.
+// Deshalb wird die passende Belegung bei jedem Schwung anhand der Lage-Sensoren erkannt.
+const AXIS_MAPS = {
+  spec: (a, b, g) => [b, g, a],
+  webkit: (a, b, g) => [a, b, g],
+  specNeg: (a, b, g) => [-b, -g, -a],
+  webkitNeg: (a, b, g) => [-a, -b, -g],
+};
+const IS_IOS = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function';
+
 export class GyroSwing {
   constructor() {
     this.invertSpin = false;
     this.up = null; // aktuelle Richtung "oben" im Handy-System (aus deviceorientation)
+    this.axisMap = (typeof localStorage !== 'undefined' && localStorage.getItem('sb-axismap')) || (IS_IOS ? 'webkit' : 'spec');
+    this.lastDetect = null; // Info zur letzten Erkennung (für Fehlersuche)
     this.reset();
   }
 
@@ -59,11 +73,10 @@ export class GyroSwing {
   reset() {
     this.active = false;
     this.samples = [];
-    this.back = null;      // Einheitsvektor der Ausholbewegung in der (alpha, beta)-Ebene
-    this.backAcc = [0, 0];
+    this.back = null;      // Richtung der Ausholbewegung (in Rohwerten alpha/beta/gamma)
+    this.backAcc = [0, 0, 0];
     this.armAngle = 0;
     this.lastT = 0;
-    this.q = [1, 0, 0, 0]; // Lage des Handys relativ zum Moment des Drückens
     this.up0 = null;
   }
 
@@ -78,45 +91,80 @@ export class GyroSwing {
   /** rotationRate aus einem devicemotion-Event (alpha, beta, gamma in Grad/s). */
   feed(rate, t = performance.now()) {
     if (!this.active || !rate) return;
-    const a = rate.alpha || 0, b = rate.beta || 0, g = rate.gamma || 0;
+    const raw = [rate.alpha || 0, rate.beta || 0, rate.gamma || 0];
     const dt = clamp((t - this.lastT) / 1000, 0, 0.1);
     this.lastT = t;
 
     // Die erste deutliche Bewegung ist das Ausholen: daraus die Schwungachse bestimmen.
-    // Das funktioniert unabhängig davon, wie das Handy gehalten wird.
-    const mag = Math.hypot(a, b);
-    if (!this.back && mag > 60) {
-      this.backAcc[0] += a; this.backAcc[1] += b;
-      const n = Math.hypot(this.backAcc[0], this.backAcc[1]);
-      if (n > 250) this.back = [this.backAcc[0] / n, this.backAcc[1] / n];
+    // Alle drei Achsen zusammen, damit es mit jeder Achsenbelegung und Haltung funktioniert.
+    if (!this.back && len(raw) > 60) {
+      this.backAcc = [this.backAcc[0] + raw[0], this.backAcc[1] + raw[1], this.backAcc[2] + raw[2]];
+      if (len(this.backAcc) > 250) this.back = norm(this.backAcc);
     }
-    const along = this.back ? a * this.back[0] + b * this.back[1] : 0;
+    const along = this.back ? dot(raw, this.back) : 0;
     this.armAngle = clamp(this.armAngle + along * dt, -120, 140);
 
-    // Drehgeschwindigkeit im Handy-System (x = beta, y = gamma, z = alpha), umgerechnet
-    // ins System vom Moment des Drückens. Daraus lässt sich die Schwungrichtung im Raum bestimmen.
-    const wDev = [b * D2R, g * D2R, a * D2R];
-    const wRef = qrot(this.q, wDev);
-    const ang = len(wDev) * dt;
-    if (ang > 0) {
-      const ax = norm(wDev), s = Math.sin(ang / 2);
-      this.q = qnorm(qmul(this.q, [Math.cos(ang / 2), ax[0] * s, ax[1] * s, ax[2] * s]));
+    this.samples.push({ t, along, raw, dt, up: this.up ? [...this.up] : null });
+    if (this.samples.length > 500) this.samples.shift();
+  }
+
+  /** Welche Achsenbelegung passt zu den Lage-Sensoren? Vergleicht die vom Gyroskop
+   *  vorhergesagte Richtung von "oben" mit der gemessenen. */
+  detectAxisMap() {
+    const first = this.samples.findIndex((s) => s.up);
+    if (first < 0) return this.axisMap;
+    const errs = {};
+    for (const [name, map] of Object.entries(AXIS_MAPS)) {
+      let u = [...this.samples[first].up], err = 0, n = 0;
+      for (let i = first + 1; i < this.samples.length; i++) {
+        const s = this.samples[i];
+        const w = scale(map(...s.raw), D2R);
+        // Ein raumfester Vektor dreht sich im Handy-System entgegengesetzt: du/dt = -w x u
+        u = norm(sub(u, scale(cross(w, u), s.dt)));
+        if (s.up) { err += 1 - dot(u, s.up); n++; }
+      }
+      errs[name] = n ? err / n : Infinity;
     }
-    this.samples.push({ t, along, g, dt, wRef });
-    if (this.samples.length > 400) this.samples.shift();
+    const ranked = Object.entries(errs).sort((a, b) => a[1] - b[1]);
+    const [best, bestErr] = ranked[0];
+    const second = ranked[1][1];
+    this.lastDetect = { best, errs };
+    // Nur bei eindeutigem Ergebnis übernehmen und merken
+    if (bestErr < 0.08 && second > bestErr * 3) {
+      this.axisMap = best;
+      try { localStorage.setItem('sb-axismap', best); } catch { /* egal */ }
+    }
+    return this.axisMap;
+  }
+
+  /** Drehgeschwindigkeiten im System vom Moment des Drückens (rad/s). */
+  referenceRates(mapName) {
+    const map = AXIS_MAPS[mapName] || AXIS_MAPS.spec;
+    let q = [1, 0, 0, 0];
+    return this.samples.map((s) => {
+      const wDev = scale(map(...s.raw), D2R);
+      const wRef = qrot(q, wDev);
+      const ang = len(wDev) * s.dt;
+      if (ang > 0) {
+        const ax = norm(wDev), sn = Math.sin(ang / 2);
+        q = qnorm(qmul(q, [Math.cos(ang / 2), ax[0] * sn, ax[1] * sn, ax[2] * sn]));
+      }
+      return wRef;
+    });
   }
 
   /** Richtung des Vorschwungs relativ zu "geradeaus" in Grad (positiv = rechts), oder null. */
-  direction(recent) {
+  direction(idx, wRefs) {
     const u = this.up0;
-    if (!u) return null;
+    if (!u || !idx.length) return null;
     // Hand bewegt sich in Richtung d = oben x w (Pendel um die Schulter)
     let acc = [0, 0, 0];
-    const peak = Math.max(...recent.map((s) => -s.along), 1);
-    for (const s of recent) {
-      if (-s.along < peak * 0.5) continue;
-      const wh = sub(s.wRef, scale(u, dot(s.wRef, u)));
-      acc = [acc[0] + cross(u, wh)[0], acc[1] + cross(u, wh)[1], acc[2] + cross(u, wh)[2]];
+    const peak = Math.max(...idx.map((i) => -this.samples[i].along), 1);
+    for (const i of idx) {
+      if (-this.samples[i].along < peak * 0.5) continue;
+      const w = wRefs[i];
+      const c = cross(u, sub(w, scale(u, dot(w, u))));
+      acc = [acc[0] + c[0], acc[1] + c[1], acc[2] + c[2]];
     }
     if (len(acc) < 1e-6) return null;
     const d = norm(acc);
@@ -134,28 +182,32 @@ export class GyroSwing {
     this.active = false;
     if (!this.back) return { ok: false, reason: 'weak' };
 
-    const recent = this.samples.filter((s) => t - s.t <= 250);
+    const recentIdx = [];
+    this.samples.forEach((s, i) => { if (t - s.t <= 250) recentIdx.push(i); });
     let forward = 0;
-    for (const s of recent) forward = Math.max(forward, -s.along);
+    for (const i of recentIdx) forward = Math.max(forward, -this.samples[i].along);
     if (forward < SWING.minForward) return { ok: false, reason: 'weak', forward };
+
+    const map = this.detectAxisMap();
+    const wRefs = this.referenceRates(map);
 
     // Drall = Unterarm drehen wie einen Türknauf, kurz vor dem Loslassen.
     // Der Arm hängt dabei senkrecht, also ist das eine Drehung um die senkrechte Achse.
     // Der Schwung selbst dreht nur um waagerechte Achsen, deshalb stören sich die beiden nicht.
     // Gegen den Uhrzeigersinn (von oben) = Kurve nach links.
     let twist = 0;
-    for (const s of this.samples) {
-      if (t - s.t > 300) continue;
-      twist += this.up0 ? -dot(s.wRef, this.up0) / D2R * s.dt : s.g * s.dt;
-    }
+    this.samples.forEach((s, i) => {
+      if (t - s.t > 300) return;
+      twist += this.up0 ? -dot(wRefs[i], this.up0) / D2R * s.dt : s.raw[2] * s.dt;
+    });
     if (this.invertSpin) twist = -twist;
     const spin = Math.abs(twist) < SWING.twistDead ? 0
       : clamp((twist - Math.sign(twist) * SWING.twistDead) / SWING.twistFull, -1, 1);
 
     const power = clamp((forward - SWING.minForward) / (SWING.fullForward - SWING.minForward), 0, 1);
-    const raw = this.direction(recent);
+    const raw = this.direction(recentIdx, wRefs);
     const dir = raw === null ? 0 : clamp(raw, -SWING.maxDir, SWING.maxDir);
-    return { ok: true, power, spin, dir, forward, twist };
+    return { ok: true, power, spin, dir, forward, twist, axisMap: map, rawDir: raw };
   }
 }
 

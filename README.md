@@ -25,6 +25,11 @@ Ohne Handy (am Bildschirm): Maus oder Finger drücken, nach unten ziehen (aushol
 Schräg schnippen = schräger Wurf, ein Bogen am Ende = Drall.
 Mit den Pfeiltasten links/rechts verschiebst du die Position, mit A/D änderst du die Richtung.
 
+**Empfindlichkeit** (in der Lobby am Handy oder in ⚙︎, für Maus-Spieler am Bildschirm):
+- *Unempfindlich*: kleine Abweichungen werden verziehen, schiefe Würfe lenken nur leicht ab.
+- *Empfindlich*: der Standard.
+- *Sehr empfindlich*: jedes Grad zählt, schon wenige Grad schief führen in die Rinne.
+
 Falls die Kurve in die falsche Richtung geht: am Handy ⚙︎ → **Drall-Richtung umkehren**.
 
 ## Technik
@@ -45,6 +50,8 @@ Falls die Kurve in die falsche Richtung geht: am Handy ⚙︎ → **Drall-Richtu
   Ab dem Drücken wird die Lage des Handys im Raum mitgerechnet (Gyroskop plus Schwerkraftrichtung aus `deviceorientation`).
   Der Schwung dreht um eine waagerechte Achse, daraus folgt die Schwungrichtung relativ zur Zeigerichtung beim Drücken.
   Die Drehung um die senkrechte Achse kurz vor dem Loslassen (Unterarm drehen) ergibt den Drall. Das klappt unabhängig davon, wie das Handy gehalten wird.
+- **Achsen-Erkennung:** iOS und Android liefern `rotationRate` mit unterschiedlicher Achsenzuordnung. Bei jedem Schwung wird geprüft,
+  welche Zuordnung zur gemessenen Schwerkraftrichtung passt. Die erkannte Zuordnung wird gespeichert und unter ⚙︎ → Sensor angezeigt.
 - **Vorbereitet für die Kamera:** Die Spiele bekommen fertige Ereignisse (Ausholen, Armwinkel, Wurf mit Kraft und Drall)
   statt roher Sensordaten. Kamera-Tracking kann später als weitere Eingabequelle dazukommen.
 
