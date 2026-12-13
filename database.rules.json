@@ -7,11 +7,45 @@
       "$uid": {
         ".read": "auth != null",
         ".write": "auth != null && auth.uid === $uid",
-        ".validate": "newData.hasChildren(['name'])",
-        "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
-        "photo": { ".validate": "newData.isString() && newData.val().length <= 500" },
+        "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20" },
+        "color": { ".validate": "newData.isString() && newData.val().length <= 9" },
+        "usePhoto": { ".validate": "newData.isBoolean()" },
+        "ball": { ".validate": "newData.isString() && newData.val().length <= 20" },
         "seen": { ".validate": "newData.isNumber()" },
+        "xp": { ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 600" },
+        "stats": {
+          "$game": {
+            "$k": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000" }
+          }
+        },
+        "ranked": {
+          "$mode": {
+            ".validate": "auth.token.firebase.sign_in_provider !== 'anonymous' && newData.hasChildren(['rating', 'games']) && newData.child('games').val() === (data.child('games').exists() ? data.child('games').val() + 1 : 1)",
+            "rating": { ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 4000 && (!data.exists() || (newData.val() - data.val() <= 150 && data.val() - newData.val() <= 150))" },
+            "games": { ".validate": "newData.isNumber()" },
+            "wins": { ".validate": "newData.isNumber()" },
+            "peak": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
         "$other": { ".validate": false }
+      }
+    },
+
+    "leaderboard": {
+      "$mode": {
+        ".read": "auth != null",
+        ".indexOn": ["rating"],
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous'",
+          ".validate": "newData.hasChildren(['name', 'rating', 'games']) && newData.child('rating').val() === newData.parent().parent().parent().child('users/' + $uid + '/ranked/' + $mode + '/rating').val()",
+          "name": { ".validate": "newData.isString() && newData.val().length <= 20" },
+          "rating": { ".validate": "newData.isNumber()" },
+          "games": { ".validate": "newData.isNumber()" },
+          "color": { ".validate": "newData.isString() && newData.val().length <= 9" },
+          "photo": { ".validate": "newData.isString() && newData.val().length <= 500" },
+          "$other": { ".validate": false }
+        }
       }
     },
 
@@ -27,6 +61,7 @@
         "game": { ".validate": "newData.isString() && newData.val().length <= 20" },
         "status": { ".validate": "newData.val() === 'open' || newData.val() === 'playing' || newData.val() === 'over'" },
         "frames": { ".validate": "newData.val() === 5 || newData.val() === 10" },
+        "ranked": { ".validate": "newData.isBoolean()" },
         "updated": { ".validate": "newData.val() === now" },
         "$other": { ".validate": false }
       }
@@ -47,6 +82,7 @@
           "max": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 8" },
           "status": { ".validate": "newData.val() === 'open' || newData.val() === 'playing' || newData.val() === 'over'" },
           "created": { ".validate": "newData.isNumber()" },
+          "ranked": { ".validate": "newData.isBoolean()" },
           "$other": { ".validate": false }
         },
 
@@ -58,6 +94,8 @@
             "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
             "photo": { ".validate": "newData.isString() && newData.val().length <= 500" },
             "joined": { ".validate": "newData.isNumber()" },
+            "level": { ".validate": "newData.isNumber()" },
+            "google": { ".validate": "newData.isBoolean()" },
             "players": {
               "$pid": {
                 ".validate": "$pid.length <= 12 && newData.hasChildren(['name'])",
@@ -65,6 +103,9 @@
                 "phone": { ".validate": "newData.isBoolean()" },
                 "connected": { ".validate": "newData.isBoolean()" },
                 "order": { ".validate": "newData.isNumber()" },
+                "me": { ".validate": "newData.isBoolean()" },
+                "ball": { ".validate": "newData.isString() && newData.val().length <= 20" },
+                "rating": { ".validate": "newData.isNumber()" },
                 "$other": { ".validate": false }
               }
             },

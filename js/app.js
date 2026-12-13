@@ -4,10 +4,14 @@ import { HostNet, peerParamsSuffix } from './net.js';
 import { Sound } from './sound.js';
 import { PointerSwing } from './motion.js';
 import { BowlingGame } from './bowling/game.js';
-import { icon, hydrateIcons, PIN_MARK, GOOGLE_MARK } from './icons.js';
+import { icon, hydrateIcons, hydrateArt, PIN_MARK, GOOGLE_MARK } from './icons.js';
+import { MenuNav } from './nav.js';
 import { loadFirebase, profile, onProfile, setGuestName, signInWithGoogle, signOutGoogle, authErrorText } from './online/fb.js';
 import { OnlineSession, listPublicLobbies, normalizeCode, MAX_PER_SCREEN } from './online/session.js';
+import { userData, onUserData, ensureUser, saveProfile, recordGame, leaderboard } from './online/profile.js';
+import { UNLOCKS, isUnlocked, tierOf, START_RATING, countMarks, levelInfo } from './progress.js';
 
+hydrateArt();
 hydrateIcons();
 for (const el of document.querySelectorAll('[data-pin]')) el.innerHTML = PIN_MARK;
 for (const el of document.querySelectorAll('[data-google]')) el.outerHTML = GOOGLE_MARK;
@@ -25,6 +29,8 @@ let players = []; // Spieler an DIESEM Bildschirm: { id, name, color, clientId|n
 let mode = 'lobby'; // lobby | game | over
 let online = null; // OnlineSession
 let nextId = 1;
+let meId = null; // Spieler an diesem Bildschirm, dem das Profil gehört (bekommt XP, Kugel, Wertung)
+let gameSeq = 0;
 
 const game = new BowlingGame({
   container: $('#view'),
@@ -50,8 +56,43 @@ function show(v) {
   view = v;
   for (const [k, sel] of Object.entries(OVERLAYS)) $(sel).classList.toggle('hidden', !(k === v && mode !== 'game'));
   if (v === 'online') refreshLobbies();
+  if (nav.cur) { nav.clear(); setTimeout(() => nav.set(nav.first(nav.items())), 50); }
   broadcast();
 }
+
+// ---------- Menüs per Handy (Steuerkreuz) oder Pfeiltasten ----------
+
+const nav = new MenuNav({
+  root: () => {
+    const dlg = document.querySelector('dialog[open]');
+    if (dlg) return dlg;
+    if (mode === 'over') return $('#results');
+    if (mode === 'game') return null;
+    return $(OVERLAYS[view]);
+  },
+  back: () => {
+    const dlg = document.querySelector('dialog[open]');
+    if (dlg) { dlg.close(); return; }
+    if (mode !== 'lobby') return;
+    if (view === 'local' || view === 'online') show('home');
+  },
+});
+
+window.addEventListener('keydown', (e) => {
+  if (mode === 'game') return;
+  const typing = e.target.matches?.('input');
+  const dirs = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+  if (dirs[e.key] && !(typing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) {
+    e.preventDefault();
+    if (typing) e.target.blur();
+    nav.move(dirs[e.key]);
+  } else if (e.key === 'Enter' && nav.cur && !typing) {
+    e.preventDefault();
+    nav.ok();
+  } else if (e.key === 'Escape' && !document.querySelector('dialog[open]') && !typing) {
+    nav.back();
+  }
+});
 
 let toastTimer;
 function toast(text, kind = '') {
@@ -127,6 +168,7 @@ function cleanName(n) {
 /** Wie viele Spieler dürfen an diesem Bildschirm sitzen? */
 function seatLimit() {
   if (!online?.meta) return MAX_LOCAL;
+  if (online.meta.ranked) return 1; // Ranked: ein Spieler pro Bildschirm, der Profilbesitzer
   const others = online.allPlayers().filter((p) => p.sid !== online.sid).length;
   return Math.max(0, Math.min(MAX_PER_SCREEN, online.meta.max - others));
 }
@@ -140,13 +182,32 @@ function addPlayer(name, clientId) {
 }
 
 function playersChanged() {
+  if (!players.some((p) => p.id === meId)) meId = players[0]?.id || null;
   renderLobby();
   if (online) {
-    online.setLocalPlayers(players.map((p) => ({ id: p.id, name: p.name, phone: !!p.clientId, connected: p.connected, order: p.order })));
+    pushLocalPlayers();
     renderRoom();
   }
   broadcast();
 }
+
+function pushLocalPlayers() {
+  const ranked = !!online?.meta?.ranked;
+  online?.setLocalPlayers(players.map((p) => {
+    const me = p.id === meId;
+    return { id: p.id, name: p.name, phone: !!p.clientId, connected: p.connected, order: p.order, me, ball: me ? myBall() : 'classic', rating: me && ranked ? myRating() : undefined };
+  }));
+}
+
+/** Gewählte Kugel des Profils (nur wenn freigeschaltet) */
+function myBall() {
+  const u = userData();
+  return u && isUnlocked(u.ball, u.level) ? u.ball : 'classic';
+}
+function myRating(mode = 'bowling') {
+  return userData()?.ranked?.[mode]?.rating ?? START_RATING;
+}
+function isRanked() { return !!online?.meta?.ranked; }
 
 function controllingPlayer(clientId) {
   // Wer darf gerade werfen? Der Spieler am Zug mit eigenem Handy – oder jeder, wenn der Spieler kein (verbundenes) Handy hat.
@@ -166,6 +227,9 @@ function handleMessage(clientId, msg) {
   switch (msg.t) {
     case 'rename':
       if (me) { me.name = cleanName(msg.name) || me.name; game.updatePlayer(gid(me), { name: me.name }); playersChanged(); }
+      return;
+    case 'nav':
+      if (mode !== 'game' && ['up', 'down', 'left', 'right', 'ok', 'back'].includes(msg.k)) nav.handle(msg.k);
       return;
     case 'start':
       if (mode === 'lobby' && canManage()) startGame();
@@ -210,6 +274,8 @@ function broadcast() {
     };
   });
   updateLocalControls();
+  document.body.classList.toggle('in-game', mode !== 'lobby');
+  document.body.classList.toggle('has-remote', players.some((p) => p.clientId && p.connected));
 }
 
 // ---------- Spieler-Liste (lokal und online) ----------
@@ -223,14 +289,23 @@ function slotsHtml(limit) {
       ? `<span class="chip">${icon('mouse')}Maus oder Finger</span>`
       : p.connected ? '<span class="chip ok"><span class="dot"></span>Handy verbunden</span>'
         : '<span class="chip bad"><span class="dot"></span>Handy getrennt</span>';
+    const me = p.id === meId
+      ? `<span class="tag me" title="Bekommt die XP deines Profils">${icon('star')}Dein Profil</span>`
+      : players.length > 1 && mode !== 'game' ? `<button class="tag me-pick" data-me="${p.id}" title="Diesem Spieler dein Profil zuordnen">${icon('star')}Das bin ich</button>` : '';
     out.push(`<li class="slot"><span class="avatar" style="--c:${p.color}">${esc(initial(p.name))}</span>
-      <div class="slot-main"><span class="nm">${esc(p.name)}</span>${st}</div>
+      <div class="slot-main"><span class="nm">${esc(p.name)}${me}</span>${st}</div>
       ${mode !== 'game' ? `<button class="icon-btn rm" data-rm="${p.id}" title="Entfernen">${icon('close')}</button>` : ''}</li>`);
   }
   return out.join('');
 }
 
+function renderHomePlayers() {
+  $('#homePlayers').innerHTML = players.map((p, i) => `<li class="pchip ${p.clientId && !p.connected ? 'off' : ''}" style="--c:${p.color}">
+    <span class="avatar" style="--c:${p.color}">${esc(initial(p.name))}</span><div><b>P${i + 1}</b><span class="nm">${esc(p.name)}</span></div></li>`).join('');
+}
+
 function renderLobby() {
+  renderHomePlayers();
   $('#slots').innerHTML = slotsHtml(MAX_LOCAL);
   $('#playerCount').textContent = `${players.length} / ${MAX_LOCAL}`;
   $('#startBtn').disabled = players.length === 0;
@@ -239,6 +314,8 @@ function renderLobby() {
 
 for (const list of ['#slots', '#mySlots']) {
   $(list).addEventListener('click', (e) => {
+    const meBtn = e.target.closest('[data-me]')?.dataset.me;
+    if (meBtn) { meId = meBtn; playersChanged(); return; }
     const id = e.target.closest('[data-rm]')?.dataset.rm;
     if (!id) return;
     const p = players.find((q) => q.id === id);
@@ -251,7 +328,11 @@ for (const list of ['#slots', '#mySlots']) {
 for (const b of $$('.guest-btn')) {
   b.addEventListener('click', () => {
     sound.unlock();
-    if (players.length < seatLimit()) addPlayer(`Gast ${players.filter((p) => !p.clientId).length + 1}`, null);
+    if (players.length < seatLimit()) {
+      // Der erste Spieler trägt das Profil und heißt darum wie das Profil
+      const own = !players.length && userData()?.loaded ? cleanName(userData().name) : '';
+      addPlayer(own || `Gast ${players.filter((p) => !p.clientId).length + 1}`, null);
+    }
     playersChanged();
   });
 }
@@ -264,13 +345,15 @@ function startGame() {
   if (online) {
     if (!online.isHost) return;
     if (!online.allPlayers().length) { toast('Es ist noch kein Spieler in der Lobby.'); return; }
+    if (isRanked() && online.allPlayers().length < 2) { toast('Ranked braucht mindestens 2 Spieler.'); return; }
     online.startGame(COLORS).catch((e) => toast('Start fehlgeschlagen: ' + e.message, 'bad'));
     return; // Start kommt für alle über Firebase (startOnlineGame)
   }
   if (players.length === 0) return;
   mode = 'game';
   hideOverlays();
-  game.start(players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !p.clientId })), { frames: 10 });
+  gameSeq++;
+  game.start(players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !p.clientId, ball: p.id === meId ? myBall() : 'classic' })), { frames: 10 });
   renderLobby();
   broadcast();
 }
@@ -284,7 +367,7 @@ function hideOverlays() {
 function startOnlineGame(g) {
   const list = (g.order || []).map((pid) => {
     const p = g.players?.[pid] || {};
-    return { id: pid, name: p.name || 'Spieler', color: p.color || COLORS[0], guest: !p.phone, local: p.sid === online.sid };
+    return { id: pid, name: p.name || 'Spieler', color: p.color || COLORS[0], guest: !p.phone, ball: p.ball || 'classic', local: p.sid === online.sid };
   });
   // Farben der eigenen Spieler übernehmen (für die Handys)
   for (const p of players) {
@@ -314,6 +397,70 @@ function showResults() {
   setTimeout(() => { if (mode === 'over') $('#results').classList.remove('hidden'); }, 1200);
   if (online?.isHost) online.finishGame().catch(() => {});
   renderLobby();
+  recordResult();
+}
+
+// ---------- XP und Wertung nach dem Spiel ----------
+
+let recordedKey = null;
+async function recordResult() {
+  const card = $('#xpCard');
+  card.classList.add('hidden');
+  const me = players.find((p) => p.id === meId);
+  if (!me) return;
+  const id = gid(me);
+  const gp = game.players.find((p) => p.id === id);
+  if (!gp || gp.gone) return;
+  const key = online ? `${online.code}:${online.game?.round}:${online.game?.started || ''}` : `local:${gameSeq}`;
+  if (recordedKey === key) return;
+  recordedKey = key;
+
+  const ranking = game.ranking;
+  const mine = ranking.find((p) => p.id === id);
+  const active = ranking.filter((p) => !p.gone || p.id === id);
+  const place = 1 + active.filter((p) => p.total > mine.total).length;
+  const { strikes, spares } = countMarks(gp.rolls, game.frames);
+  const ranked = isRanked();
+  const info = online?.game?.players || {};
+  const opponents = ranked
+    ? ranking.filter((p) => p.id !== id && typeof info[p.id]?.rating === 'number').map((p) => ({ rating: info[p.id].rating, score: p.total }))
+    : [];
+  card.innerHTML = '<div class="xp-saving"><span class="spinner sm"></span>XP werden gutgeschrieben …</div>';
+  card.classList.remove('hidden');
+  try {
+    const before = userData();
+    const res = await recordGame({
+      game: 'bowling', frames: game.frames, score: mine.total, strikes, spares, place, players: active.length,
+      ranked, rankedMode: 'bowling', opponents, ratingAtStart: info[id]?.rating,
+    });
+    renderXpCard(res, before);
+  } catch (e) {
+    console.warn('recordGame', e);
+    card.innerHTML = `<div class="xp-saving warn">XP konnten nicht gespeichert werden${navigator.onLine ? '' : ' (offline)'}.</div>`;
+  }
+}
+
+function renderXpCard(res, before) {
+  const u = userData();
+  const lv = levelInfo(u?.xp ?? 0);
+  const up = res.levelAfter > res.levelBefore;
+  const parts = res.parts.map(([t, v]) => `<li><span>${esc(t)}</span><b>+${v}</b></li>`).join('');
+  const unlocks = res.unlocks.length
+    ? `<div class="unlocks"><span class="eyebrow">Neu freigeschaltet</span>${res.unlocks.map((x) => `<span class="unlock">${x.kind === 'ball' ? `<span class="ball-sw ${x.id}"></span>` : icon(x.kind === 'feature' ? 'trophy' : 'plus')}${esc(x.name)}</span>`).join('')}</div>` : '';
+  let rank = '';
+  if (typeof res.rating === 'number') {
+    const t = tierOf(res.rating);
+    const tb = tierOf(res.ratingBefore);
+    rank = `<div class="rank-delta"><span class="tier" style="--t:${t.color}">${icon('trophy')}${t.name}</span>
+      <span class="rating">${res.rating}</span><span class="delta ${res.delta >= 0 ? 'pos' : 'neg'}">${res.delta >= 0 ? '+' : ''}${res.delta}</span>
+      ${t.name !== tb.name ? `<span class="tier-change">${res.delta >= 0 ? 'Aufgestiegen!' : 'Abgestiegen'}</span>` : ''}</div>`;
+  }
+  $('#xpCard').innerHTML = `
+    <div class="xp-head"><span class="xp-gain">+${res.xp} XP</span>${up ? `<span class="lvl-up">${icon('star')}Level ${res.levelAfter}!</span>` : `<span class="lvl">Level ${lv.level}</span>`}</div>
+    <div class="xpbar"><span style="width:${Math.round(lv.pct * 100)}%"></span></div>
+    <div class="xp-text">${lv.level >= 50 ? 'Höchstes Level erreicht' : `${lv.into} / ${lv.need} XP bis Level ${lv.level + 1}`}</div>
+    <ul class="xp-parts">${parts}</ul>${unlocks}${rank}`;
+  if (up) sound.jingle?.('join');
 }
 
 function updateResultActions() {
@@ -358,7 +505,12 @@ $('#exitBtn').addEventListener('click', async (e) => {
 
 // ---------- Start-Bildschirm ----------
 
-$('#playLocal').addEventListener('click', () => { sound.unlock(); show('local'); });
+$('#playLocal').addEventListener('click', () => {
+  sound.unlock();
+  show('local');
+  // Profil im Hintergrund laden, damit XP, Kugel und Level auch lokal zählen
+  ensureUser().then(() => { localStorage.setItem('sb-has-profile', '1'); renderAccount(); }).catch(() => {});
+});
 $('#playOnline').addEventListener('click', () => { sound.unlock(); goOnline(); });
 for (const b of $$('[data-home]')) b.addEventListener('click', () => show('home'));
 
@@ -367,6 +519,7 @@ async function goOnline() {
   btn.classList.add('busy');
   try {
     await loadFirebase();
+    ensureUser().then(() => { localStorage.setItem('sb-has-profile', '1'); renderAccount(); }).catch(() => {});
     if (!$('#lobbyName').value) $('#lobbyName').value = defaultLobbyName();
     show('online');
   } catch (e) {
@@ -378,13 +531,13 @@ async function goOnline() {
 }
 
 function defaultLobbyName() {
-  const n = profile()?.name;
+  const n = userData()?.name || profile()?.name;
   return n ? `Lobby von ${n}`.slice(0, 32) : 'Bowling-Abend';
 }
 
 // ---------- Online: Lobby finden ----------
 
-const createOpts = { visibility: 'public', frames: 10, max: 8 };
+const createOpts = { visibility: 'public', frames: 10, max: 8, ranked: false };
 function segBind(sel, getter, setter) {
   const seg = $(sel);
   const render = () => { for (const b of seg.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === String(getter())); };
@@ -403,9 +556,34 @@ const renderVisHint = () => {
     : 'Nur mit Code oder Einladungslink. Taucht in keiner Liste auf.';
 };
 segBind('#visSeg', () => createOpts.visibility, (v) => { createOpts.visibility = v; renderVisHint(); });
-segBind('#framesSeg', () => createOpts.frames, (v) => { createOpts.frames = Number(v); });
+const renderFramesSeg = segBind('#framesSeg', () => createOpts.frames, (v) => { createOpts.frames = Number(v); });
+const renderRankedSeg = segBind('#rankedSeg', () => (createOpts.ranked ? 'ranked' : 'casual'), (v) => {
+  setOnlineErr('');
+  if (v === 'ranked') {
+    const why = rankedBlocker();
+    if (why) { setOnlineErr(why); return; }
+  }
+  createOpts.ranked = v === 'ranked';
+  if (createOpts.ranked) createOpts.frames = 10;
+  renderRankedHint();
+});
+function rankedBlocker() {
+  const u = userData();
+  if (!u || u.guest) return 'Für Ranked musst du mit Google angemeldet sein (oben rechts auf dein Profil tippen).';
+  if (u.level < 3) return `Ranked wird mit Level 3 freigeschaltet. Du bist Level ${u.level}.`;
+  return '';
+}
+function renderRankedHint() {
+  const u = userData();
+  $('#rankedHint').textContent = createOpts.ranked
+    ? `Gewertet: 10 Frames, ein Spieler pro Bildschirm. Deine Wertung: ${myRating()} (${tierOf(myRating()).name}).`
+    : u && !u.guest && u.level >= 3 ? 'Ohne Wertung, bis zu 4 Spieler pro Bildschirm.' : 'Ranked ab Level 3 und mit Google-Konto.';
+  $('#framesSeg').classList.toggle('readonly', createOpts.ranked);
+  renderFramesSeg();
+}
 segBind('#maxSeg', () => createOpts.max, (v) => { createOpts.max = Number(v); });
 renderVisHint();
+renderRankedHint();
 
 function setOnlineErr(text) { $('#onlineErr').textContent = text || ''; }
 
@@ -436,6 +614,8 @@ $('#codeBtn').addEventListener('click', () => joinLobby($('#codeInput').value, $
 const JOIN_ERRORS = {
   notfound: 'Keine offene Lobby mit diesem Code gefunden.',
   playing: 'In dieser Lobby läuft gerade ein Spiel. Versuch es nach der Runde nochmal.',
+  'ranked-guest': 'Das ist eine Ranked-Lobby. Melde dich dafür mit Google an.',
+  'ranked-level': 'Das ist eine Ranked-Lobby. Ranked wird mit Level 3 freigeschaltet.',
   full: 'Diese Lobby ist voll.',
 };
 
@@ -468,7 +648,7 @@ async function refreshLobbies() {
       const state = l.status !== 'open' ? 'Spiel läuft' : l.count >= l.max ? 'Voll' : 'Offen';
       return `<li class="lobby-item ${open ? '' : 'closed'}">
         <span class="lobby-ico">${PIN_MARK}</span>
-        <div class="lobby-main"><span class="nm">${esc(l.name)}</span><span class="meta">${esc(l.host || 'Unbekannt')} · ${l.frames === 5 ? '5 Frames' : '10 Frames'}</span></div>
+        <div class="lobby-main"><span class="nm">${esc(l.name)}</span><span class="meta">${l.ranked ? `<span class="tag ranked">${icon('trophy')}Ranked</span>` : ''}${esc(l.host || 'Unbekannt')} · ${l.frames === 5 ? '5 Frames' : '10 Frames'}</span></div>
         <span class="lobby-count"><b>${l.count}</b>/${l.max}</span>
         <span class="chip ${open ? 'ok' : ''}"><span class="dot"></span>${state}</span>
         <button class="btn btn-secondary btn-sm" data-join="${esc(l.code)}" ${open ? '' : 'disabled'}>Beitreten</button>
@@ -494,7 +674,7 @@ function enterRoom(s) {
   online = s;
   sessionStorage.setItem('sb-lobby', s.code);
   // Mehr Spieler als erlaubt? Überzählige an diesem Bildschirm entfernen
-  s.on('meta', () => { renderRoom(); broadcast(); })
+  s.on('meta', () => { trimForRanked(); renderRoom(); broadcast(); })
     .on('screens', () => { renderRoom(); renderLobby(); })
     .on('mesh', () => renderRoom())
     .on('game', (g) => {
@@ -512,9 +692,20 @@ function enterRoom(s) {
       show('online');
     });
   if (players.length > MAX_PER_SCREEN) players = players.slice(0, MAX_PER_SCREEN);
+  trimForRanked();
   playersChanged();
   show('room');
   if (s.game && s.meta?.status === 'playing') startOnlineGame(s.game);
+}
+
+/** In Ranked-Lobbys spielt pro Bildschirm nur der Profilbesitzer. */
+function trimForRanked() {
+  if (!isRanked() || players.length <= 1) return;
+  const keep = players.find((p) => p.id === meId) || players[0];
+  for (const p of players) if (p !== keep && p.clientId) net.send(p.clientId, { t: 'kicked' });
+  players = [keep];
+  toast('Ranked: Pro Bildschirm spielt nur ein Spieler (dein Profil).');
+  playersChanged();
 }
 
 async function leaveOnline() {
@@ -555,7 +746,7 @@ function renderRoom() {
   const m = online.meta;
   const host = online.isHost;
   $('#roomTitle').textContent = m.name;
-  $('#roomEyebrow').textContent = `Online · Bowling${m.visibility === 'private' ? ' · Privat' : ''}`;
+  $('#roomEyebrow').textContent = `${m.ranked ? 'Ranked' : 'Online'} · Bowling${m.visibility === 'private' ? ' · Privat' : ''}`;
   $('#lobbyCode').textContent = online.code;
 
   // Farben nach Reihenfolge aller Spieler
@@ -580,14 +771,16 @@ function renderRoom() {
     const face = s.photo ? `<img class="avatar photo" src="${esc(s.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="avatar neutral">${icon('monitor')}</span>`;
     const tags = `${sid === m.host ? `<span class="tag host">${icon('crown')}Gastgeber</span>` : ''}${mine ? '<span class="tag">Du</span>' : ''}`;
     const kick = host && !mine ? `<button class="icon-btn sm" data-kick="${esc(sid)}" title="Bildschirm entfernen">${icon('close')}</button>` : '';
-    const rows = ps.length ? ps.map((p) => `<li><span class="avatar sm" style="--c:${colorOf.get(p.pid)}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}</span>${p.phone ? (p.connected ? icon('phone') : `<span class="chip bad">${icon('phone')}getrennt</span>`) : icon('mouse')}</li>`).join('')
+    const lvl = s.level ? `<span class="lvl sm" title="Level des Profils">Lv ${s.level}</span>` : '';
+    const rows = ps.length ? ps.map((p) => `<li><span class="avatar sm" style="--c:${colorOf.get(p.pid)}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}</span>${m.ranked && typeof p.rating === 'number' ? `<span class="tier sm" style="--t:${tierOf(p.rating).color}">${p.rating}</span>` : ''}${p.phone ? (p.connected ? icon('phone') : `<span class="chip bad">${icon('phone')}getrennt</span>`) : icon('mouse')}</li>`).join('')
       : '<li class="none">Noch keine Spieler an diesem Bildschirm</li>';
     return `<li class="screen ${mine ? 'mine' : ''}">
-      <div class="screen-head">${face}<div class="screen-name"><b>${esc(s.name || 'Bildschirm')}</b>${tags}</div>${connBadge(online.connectionOf(sid))}${kick}</div>
+      <div class="screen-head">${face}<div class="screen-name"><b>${esc(s.name || 'Bildschirm')}</b>${lvl}${tags}</div>${connBadge(online.connectionOf(sid))}${kick}</div>
       <ul class="screen-players">${rows}</ul></li>`;
   }).join('');
 
   for (const seg of $$('.host-only')) seg.classList.toggle('readonly', !host);
+  $('#roomFramesSeg').classList.toggle('readonly', !host || !!m.ranked);
   renderRoomFrames();
   renderRoomVis();
   $('#framesDesc').textContent = m.frames === 5 ? 'Kurze Runde, ca. halb so lang' : 'Ein komplettes Spiel';
@@ -604,40 +797,150 @@ $('#screenList').addEventListener('click', (e) => {
 });
 $('#roomStartBtn').addEventListener('click', () => { sound.unlock(); startGame(); });
 
-// ---------- Konto ----------
+// ---------- Profil, Level, Belohnungen, Bestenliste ----------
+
+const PROFILE_COLORS = ['#ff7a45', '#ff5a5f', '#ff7ac8', '#8a6cff', '#4da3ff', '#2ec4b6', '#7bd389', '#ffb400'];
+
+function faceHtml(u, cls = 'sm') {
+  const name = u?.name || localStorage.getItem('sb-screen-name') || '';
+  if (u?.usePhoto && u.photo) return `<img class="avatar ${cls} photo" src="${esc(u.photo)}" alt="" referrerpolicy="no-referrer">`;
+  return `<span class="avatar ${cls}" style="--c:${u?.color || '#3a3550'}">${name ? esc(initial(name)) : icon('user')}</span>`;
+}
 
 function renderAccount() {
-  const p = profile();
-  const google = p && !p.guest;
-  const name = p?.name || localStorage.getItem('sb-screen-name') || '';
-  const face = google && p.photo
-    ? `<img class="avatar sm photo" src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer">`
-    : `<span class="avatar sm neutral">${name ? esc(initial(name)) : icon('user')}</span>`;
+  const u = userData();
+  const google = u && !u.guest;
+  const name = u?.name || localStorage.getItem('sb-screen-name') || '';
   for (const el of $$('[data-account]')) {
-    el.innerHTML = `${face}<span class="acc-text"><b>${esc(name || 'Gast')}</b><small>${google ? 'Google-Konto' : 'Profil'}</small></span>`;
+    el.innerHTML = `${faceHtml(u)}<span class="acc-text"><b>${esc(name || 'Gast')}</b><small>${u?.loaded ? `Level ${u.level}${google ? '' : ' · Gast'}` : google ? 'Google-Konto' : 'Profil'}</small></span>`;
   }
-  $('#accAvatar').innerHTML = google && p.photo ? `<img src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer">` : (name ? esc(initial(name)) : icon('user'));
+  const av = $('#accAvatar');
+  av.style.setProperty('--c', u?.color || '#3a3550');
+  av.innerHTML = u?.usePhoto && u.photo ? `<img src="${esc(u.photo)}" alt="" referrerpolicy="no-referrer">` : (name ? esc(initial(name)) : icon('user'));
   $('#accName').textContent = name || 'Gast';
-  $('#accSub').textContent = google ? 'Mit Google angemeldet' : 'Als Gast unterwegs';
-  $('#guestNameField').classList.toggle('hidden', !!google);
+  $('#accSub').textContent = google ? 'Mit Google angemeldet' : 'Gast-Profil auf diesem Gerät';
+  $('#accLevel').textContent = u?.loaded ? `Level ${u.level}` : '';
+  $('#accXpFill').style.width = `${Math.round((u?.pct || 0) * 100)}%`;
+  $('#accXpText').textContent = !u?.loaded ? '' : u.level >= 50 ? `${u.xp} XP · Höchstes Level` : `${u.into} / ${u.need} XP bis Level ${u.level + 1}`;
   $('#googleBox').classList.toggle('hidden', !!google);
   $('#signOutBtn').classList.toggle('hidden', !google);
-  if (document.activeElement !== $('#guestName')) $('#guestName').value = localStorage.getItem('sb-screen-name') || '';
+  $('#photoRow').classList.toggle('hidden', !(google && u.photo));
+  $('#usePhoto').checked = !!u?.usePhoto;
+  if (document.activeElement !== $('#profName')) $('#profName').value = name;
+  $('#colorPick').innerHTML = PROFILE_COLORS.map((c) => `<button class="color-dot ${u?.color === c ? 'on' : ''}" data-color="${c}" style="--c:${c}" title="Farbe wählen"></button>`).join('');
+  renderStats(u);
+  renderRewards(u);
+  renderRankCard(u);
+  if (view === 'online') renderRankedHint();
 }
 
-onProfile(() => { renderAccount(); if (online) online.rename(profile()?.name || 'Bildschirm'); });
-for (const el of $$('[data-account]')) {
-  el.addEventListener('click', () => {
-    $('#accErr').textContent = '';
-    $('#accountDlg').showModal();
-    loadFirebase().then(renderAccount).catch(() => { $('#accErr').textContent = 'Online-Dienst nicht erreichbar.'; });
-  });
+function renderStats(u) {
+  const st = u?.stats?.bowling || {};
+  const avg = st.full ? Math.round(st.total / st.full) : '–';
+  const cells = [['Spiele', st.games || 0], ['Siege', st.wins || 0], ['Bestes Spiel', st.best || '–'], ['Schnitt', avg], ['Strikes', st.strikes || 0], ['Spares', st.spares || 0]];
+  $('#statsGrid').innerHTML = cells.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
 }
-$('#guestName').addEventListener('input', (e) => {
-  const v = e.target.value.replace(/\s+/g, ' ').slice(0, 24);
-  setGuestName(v.trim());
+
+function renderRewards(u) {
+  const level = u?.level || 1;
+  const ball = u ? myBall() : 'classic';
+  $('#rewardList').innerHTML = UNLOCKS.map((x) => {
+    const open = level >= x.level;
+    const ico = x.kind === 'ball' ? `<span class="ball-sw ${x.id}"></span>` : `<span class="rw-ico">${icon(x.kind === 'feature' ? 'trophy' : 'plus')}</span>`;
+    const right = !open ? `<span class="rw-lock">${icon('lock')}Level ${x.level}</span>`
+      : x.kind === 'ball' ? (ball === x.id ? `<span class="chip ok">${icon('check')}Aktiv</span>` : `<button class="btn btn-secondary btn-sm" data-ball="${x.id}">Benutzen</button>`)
+        : `<span class="chip ok">${icon('check')}Frei</span>`;
+    return `<li class="reward ${open ? '' : 'locked'}">${ico}<div class="rw-main"><b>${esc(x.name)}</b><span>${esc(x.desc)}</span></div>${right}</li>`;
+  }).join('');
+}
+
+function renderRankCard(u) {
+  const el = $('#rankCard');
+  if (!u || u.guest) { el.innerHTML = `<div class="rank-empty">${icon('lock')}<div><b>Ranked braucht ein Google-Konto</b><span>Damit deine Wertung sicher deinem Profil gehört. Melde dich unter „Profil“ an.</span></div></div>`; return; }
+  if (u.level < 3) { el.innerHTML = `<div class="rank-empty">${icon('lock')}<div><b>Ranked ab Level 3</b><span>Du bist Level ${u.level}. Spiel ein paar Runden, um Ranked freizuschalten.</span></div></div>`; return; }
+  const r = u.ranked.bowling;
+  const rating = r?.rating ?? START_RATING;
+  const t = tierOf(rating);
+  const prog = t.next ? Math.max(0, Math.min(1, (rating - t.min) / (t.next.min - t.min))) : 1;
+  el.innerHTML = `<div class="rank-main"><span class="tier lg" style="--t:${t.color}">${icon('trophy')}</span>
+    <div><span class="eyebrow">Bowling · ${r?.games ? `${r.games} gewertete Spiele` : 'noch ungewertet'}</span><b class="tier-name" style="color:${t.color}">${t.name}</b>
+    <span class="rating-line">${rating} Punkte${r?.peak ? ` · Bestwert ${r.peak}` : ''}${r?.games ? ` · ${r.wins || 0} Siege` : ''}</span></div></div>
+    <div class="xpbar tier-bar"><span style="width:${Math.round(prog * 100)}%;background:${t.color}"></span></div>
+    <div class="xp-text">${t.next ? `${t.next.min - rating} Punkte bis ${t.next.name}` : 'Höchster Rang'}</div>`;
+}
+
+let lbLoading = false;
+async function loadLeaderboard() {
+  if (lbLoading) return;
+  lbLoading = true;
+  const ol = $('#lbList');
+  ol.innerHTML = '<li class="list-empty"><span class="spinner sm"></span>Lade Bestenliste …</li>';
+  try {
+    const list = (await leaderboard('bowling', 50)).filter((e) => typeof e.rating === 'number' && typeof e.games === 'number');
+    const uid = userData()?.uid;
+    ol.innerHTML = list.length ? list.map((e, i) => {
+      const t = tierOf(e.rating);
+      const face = e.photo ? `<img class="avatar sm photo" src="${esc(e.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="avatar sm" style="--c:${esc(e.color || '#3a3550')}">${esc(initial(e.name))}</span>`;
+      return `<li class="${e.uid === uid ? 'me' : ''}"><span class="pos">${i + 1}</span>${face}<span class="nm">${esc(e.name)}<small>${e.games} Spiele</small></span><span class="tier sm" style="--t:${t.color}">${t.name}</span><b class="pts">${e.rating}</b></li>`;
+    }).join('') : `<li class="list-empty">${icon('trophy')}<b>Noch keine gewerteten Spiele</b><span>Erstelle eine Ranked-Lobby und sei der Erste auf der Liste.</span></li>`;
+  } catch (e) {
+    console.warn(e);
+    ol.innerHTML = '<li class="list-empty"><b>Bestenliste konnte nicht geladen werden</b></li>';
+  } finally {
+    lbLoading = false;
+  }
+}
+
+function showTab(tab) {
+  for (const b of $$('#profTabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+  for (const p of $$('#accountDlg .tab-pane')) p.classList.toggle('hidden', p.dataset.pane !== tab);
+  if (tab === 'ranked') loadLeaderboard();
+}
+$('#profTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
+$('#lbRefresh').addEventListener('click', loadLeaderboard);
+
+function openProfile(tab = 'profile') {
+  $('#accErr').textContent = '';
+  showTab(tab);
+  $('#accountDlg').showModal();
+  ensureUser().then(() => { localStorage.setItem('sb-has-profile', '1'); renderAccount(); }).catch(() => { $('#accErr').textContent = 'Online-Dienst nicht erreichbar.'; });
+}
+for (const el of $$('[data-account]')) el.addEventListener('click', () => openProfile());
+$('#lbBtn').addEventListener('click', () => openProfile('ranked'));
+
+onProfile(() => { renderAccount(); online?.refreshScreen(); });
+let lastLevel = 0;
+onUserData((u) => {
   renderAccount();
+  if (online && u) {
+    if (u.level !== lastLevel) online.refreshScreen();
+    if (mode === 'lobby') pushLocalPlayers();
+  }
+  lastLevel = u?.level || 0;
 });
+
+async function profileAction(fn) {
+  $('#accErr').textContent = '';
+  try { await fn(); } catch (e) { console.warn(e); $('#accErr').textContent = e.message?.startsWith('Der Name') ? e.message : 'Speichern fehlgeschlagen. Bitte nochmal versuchen.'; }
+}
+$('#profSave').addEventListener('click', () => busy($('#profSave'), () => profileAction(async () => {
+  const n = $('#profName').value.replace(/\s+/g, ' ').trim();
+  await saveProfile({ name: n });
+  if (userData()?.guest) setGuestName(n);
+  online?.refreshScreen();
+  toast('Name gespeichert');
+})));
+$('#profName').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#profSave').click(); });
+$('#colorPick').addEventListener('click', (e) => {
+  const c = e.target.closest('[data-color]')?.dataset.color;
+  if (c) profileAction(() => saveProfile({ color: c }));
+});
+$('#usePhoto').addEventListener('change', (e) => profileAction(async () => { await saveProfile({ usePhoto: e.target.checked }); online?.refreshScreen(); }));
+$('#rewardList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ball]')?.dataset.ball;
+  if (b) profileAction(() => saveProfile({ ball: b }));
+});
+
 $('#googleBtn').addEventListener('click', () => busy($('#googleBtn'), async () => {
   $('#accErr').textContent = '';
   try {
@@ -727,14 +1030,28 @@ setInterval(() => {
 }, 50);
 
 let localSens = localStorage.getItem('sb-sens-local') || 'mid';
-segBind('#localSensSeg', () => localSens, (v) => { localSens = v; localStorage.setItem('sb-sens-local', v); });
+const renderSens = [];
+const setSens = (v) => { localSens = v; localStorage.setItem('sb-sens-local', v); for (const r of renderSens) r(); };
+renderSens.push(segBind('#localSensSeg', () => localSens, setSens), segBind('#optSens', () => localSens, setSens));
+
+// ---------- Startseite: Optionen, Handy verbinden, Spielkacheln ----------
+
+$('#profileBtn').addEventListener('click', () => openProfile());
+$('#phoneJoinBtn').addEventListener('click', () => $('#phoneDlg').showModal());
+const renderOptSound = segBind('#optSound', () => (sound.muted ? 'off' : 'on'), (v) => { sound.unlock(); sound.setMuted(v === 'off'); setTimeout(updateSoundBtn, 50); });
+$('#optionsBtn').addEventListener('click', () => { renderOptSound(); $('#optionsDlg').showModal(); });
+$('#optFs').addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen?.();
+});
+for (const t of document.querySelectorAll('.game-tile.soon')) t.addEventListener('click', () => toast('Dieses Spiel kommt bald. Es wird mit Level 12 freigeschaltet.'));
 
 // ---------- Start ----------
 
 renderLobby();
 renderAccount();
 // Wer mit Google angemeldet war, sieht sein Profil gleich wieder
-if (localStorage.getItem('sb-google') === '1') loadFirebase().then(renderAccount).catch(() => {});
+if (localStorage.getItem('sb-google') === '1' || localStorage.getItem('sb-has-profile') === '1') ensureUser().then(renderAccount).catch(() => {});
 
 // Einladungslink (?join=CODE) oder Neuladen in einer Lobby
 (async () => {
@@ -753,4 +1070,4 @@ if (localStorage.getItem('sb-google') === '1') loadFirebase().then(renderAccount
 })();
 
 // Testzugang für automatisierte Prüfungen
-window.__sb = { game, players: () => players, startGame, online: () => online, addGuest: () => $$('.guest-btn')[0].click(), show };
+window.__sb = { game, players: () => players, uid: () => userData()?.uid, user: () => userData(), startGame, online: () => online, addGuest: () => $$('.guest-btn')[0].click(), show };

@@ -1,0 +1,35 @@
+/* Strand-Design fürs Handy (nach theme.css geladen) */
+body { background: linear-gradient(180deg, #7fd0f7 0%, #c9ecfc 38%, #f3f9fd 70%, #fbefd3 100%) fixed; color: var(--text); }
+.screen { border: 0; padding: 8px 0 0; background: none; }
+.brand .mark { background: var(--accent-grad); box-shadow: 0 4px 0 #0f6fb8; }
+.brand { font-family: var(--display); font-weight: 600; }
+.brand b { color: #f08a00; }
+.top .chip { background: rgba(255, 255, 255, 0.92); border: 2px solid #fff; box-shadow: 0 3px 0 rgba(30, 95, 160, 0.15); }
+.card { background: rgba(255, 255, 255, 0.94); border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(30, 95, 160, 0.06), 0 12px 30px rgba(20, 80, 140, 0.16); }
+.intro h1 { font-family: var(--display); font-weight: 600; letter-spacing: 0; }
+input { background: #f5faff; border: 2px solid #d6e6f5; color: var(--text); }
+input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(26, 143, 227, 0.18); }
+#room { color: var(--accent); }
+.plist li { background: rgba(255, 255, 255, 0.94); border: 2px solid #e2eef9; }
+.plist .tag { color: #c46b00; background: #fff1d6; }
+.plist li.cur { border-color: var(--accent); background: linear-gradient(90deg, rgba(26, 143, 227, 0.1), #fff 70%); }
+.banner .title { font-family: var(--display); font-weight: 600; }
+.banner { border: 3px solid #fff; box-shadow: 0 12px 30px rgba(20, 80, 140, 0.16); }
+.hold { border: 3px solid rgba(255, 255, 255, 0.7); }
+.hold .lbl { font-family: var(--display); font-weight: 600; }
+dialog { background: #fff; color: var(--text); border: 3px solid #fff; }
+dialog::backdrop { background: rgba(14, 60, 110, 0.35); }
+.switch i { background: #d6e6f5; }
+
+/* Fernbedienung im Konsolen-Stil */
+.remote-head .note { text-align: right; }
+.dp { background: linear-gradient(180deg, #fff, #eaf4fd); border: 2px solid #d3e4f4; color: var(--accent); box-shadow: 0 4px 0 #c3d8ec; }
+.dp-mid { background: #e2eef9; }
+.dp.down, .abtn.down { transform: translateY(3px); box-shadow: 0 1px 0 #c3d8ec; background: #eaf4fd; }
+.abtn { background: linear-gradient(180deg, #fff, #eef5fc); border: 2px solid #d3e4f4; color: var(--text); font-family: var(--display); font-weight: 600; font-size: 17px; box-shadow: 0 4px 0 #c8dbee; }
+.remote-head .note { display: none; }
+.remote-body { gap: 12px; }
+.dpad { grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 52px); flex: none; }
+.ab { flex: 1; min-width: 0; }
+.abtn { width: 100%; padding-right: 10px; }
+.abtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -140,6 +140,7 @@ function show(id) {
 function render() {
   const s = state;
   if (!s) return;
+  $('#remote').classList.toggle('hidden', !(s.you && s.mode !== 'game'));
   if (!s.you) {
     show('sPlay');
     $('#turnBanner').innerHTML = s.mode === 'lobby'
@@ -285,6 +286,24 @@ for (const b of document.querySelectorAll('.rep')) {
 // ---------- Lobby / Ergebnis ----------
 
 $('#startBtn').addEventListener('click', () => net?.send({ t: 'start' }));
+
+// Fernbedienung: Richtungen wiederholen sich beim Halten
+for (const b of document.querySelectorAll('[data-nav]')) {
+  let timer = null, delay = null;
+  const k = b.dataset.nav;
+  const send = () => { net?.send({ t: 'nav', k }); navigator.vibrate?.(8); };
+  const stop = () => { clearTimeout(delay); clearInterval(timer); b.classList.remove('down'); };
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    b.classList.add('down');
+    send();
+    if (k !== 'ok' && k !== 'back') delay = setTimeout(() => { timer = setInterval(send, 160); }, 380);
+  });
+  b.addEventListener('pointerup', stop);
+  b.addEventListener('pointercancel', stop);
+  b.addEventListener('pointerleave', stop);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+}
 $('#againBtn').addEventListener('click', () => net?.send({ t: 'again' }));
 $('#lobbyBtn').addEventListener('click', () => net?.send({ t: 'lobby' }));
 $('#meName').addEventListener('change', (e) => {

@@ -86,11 +86,16 @@ export async function signOutGoogle() {
   await fb.signInAnonymously(auth);
 }
 
-/** Nur das Nötigste speichern: Anzeigename und Profilbild, keine E-Mail-Adresse. */
+/** Nur das Nötigste speichern: Anzeigename und Profilbild, keine E-Mail-Adresse.
+ *  Ein selbst gewählter Benutzername bleibt erhalten. */
 async function saveUserProfile() {
   const p = profile();
   if (!p || p.guest) return;
-  await fb.update(fb.ref(db, `users/${p.uid}`), { name: p.name.slice(0, 40), photo: p.photo || null, seen: fb.serverTimestamp() });
+  const r = fb.ref(db, `users/${p.uid}`);
+  const cur = (await fb.get(r)).val() || {};
+  const upd = { seen: fb.serverTimestamp() };
+  if (!cur.name) upd.name = (p.name || 'Spieler').slice(0, 20);
+  await fb.update(r, upd);
 }
 
 export function authErrorText(e) {

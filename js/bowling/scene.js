@@ -84,22 +84,58 @@ function approachTexture() {
   });
 }
 
-function ballTexture(color) {
+// Kugel-Designs (Freischaltungen, siehe progress.js)
+const BALL_SKINS = {
+  ocean: { base: '#0b3d91', swirl: [205, 230], light: [30, 70], gloss: 0.15 },
+  flame: { base: '#c2260f', swirl: [10, 45], light: [45, 70], gloss: 0.2 },
+  galaxy: { base: '#120a2a', swirl: [255, 300], light: [20, 55], stars: true, gloss: 0.1 },
+  ice: { base: '#7fd6e0', swirl: [180, 200], light: [70, 95], gloss: 0.12 },
+  gold: { base: '#b8860b', swirl: [38, 50], light: [40, 75], metal: 0.85, gloss: 0.15 },
+  neon: { base: '#07070c', neon: ['#00f0ff', '#ff2bd6', '#b6ff00'], gloss: 0.1 },
+  rainbow: { base: '#ffffff', rainbow: true, gloss: 0.15 },
+  champion: { base: '#0c0c0f', swirl: [42, 50], light: [35, 60], gold: true, metal: 0.5, gloss: 0.1 },
+};
+
+function ballTexture(color, skin = 'classic') {
+  const sk = BALL_SKINS[skin];
   return canvasTex(512, 256, (g, w, h) => {
-    const base = new THREE.Color(color);
-    const hsl = {}; base.getHSL(hsl);
-    g.fillStyle = `hsl(${hsl.h * 360}, ${hsl.s * 100}%, ${hsl.l * 70}%)`;
-    g.fillRect(0, 0, w, h);
-    // Marmorierung
-    for (let i = 0; i < 26; i++) {
-      g.strokeStyle = `hsla(${hsl.h * 360 + rand(-25, 25)}, ${hsl.s * 100}%, ${rand(30, 75)}%, ${rand(0.25, 0.6)})`;
-      g.lineWidth = rand(3, 14);
-      g.beginPath();
-      let y = rand(0, h);
-      g.moveTo(0, y);
-      const f = rand(0.01, 0.04), a = rand(10, 50), ph = rand(0, 6);
-      for (let x = 0; x <= w; x += 8) g.lineTo(x, y + Math.sin(x * f + ph) * a);
-      g.stroke();
+    if (!sk) {
+      const base = new THREE.Color(color);
+      const hsl = {}; base.getHSL(hsl);
+      g.fillStyle = `hsl(${hsl.h * 360}, ${hsl.s * 100}%, ${hsl.l * 70}%)`;
+      g.fillRect(0, 0, w, h);
+      // Marmorierung
+      for (let i = 0; i < 26; i++) {
+        g.strokeStyle = `hsla(${hsl.h * 360 + rand(-25, 25)}, ${hsl.s * 100}%, ${rand(30, 75)}%, ${rand(0.25, 0.6)})`;
+        g.lineWidth = rand(3, 14);
+        wave(g, w, h);
+      }
+    } else if (sk.rainbow) {
+      for (let x = 0; x < w; x += 4) { g.fillStyle = `hsl(${(x / w) * 360}, 85%, 55%)`; g.fillRect(x, 0, 4, h); }
+      for (let i = 0; i < 12; i++) { g.strokeStyle = `rgba(255,255,255,${rand(0.15, 0.35)})`; g.lineWidth = rand(2, 8); wave(g, w, h); }
+    } else if (sk.neon) {
+      g.fillStyle = sk.base; g.fillRect(0, 0, w, h);
+      g.shadowBlur = 12;
+      for (let i = 0; i < 9; i++) {
+        const c = sk.neon[i % sk.neon.length];
+        g.strokeStyle = c; g.shadowColor = c; g.lineWidth = rand(2, 5);
+        wave(g, w, h);
+      }
+      g.shadowBlur = 0;
+    } else {
+      g.fillStyle = sk.base; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 30; i++) {
+        g.strokeStyle = `hsla(${rand(sk.swirl[0], sk.swirl[1])}, 80%, ${rand(sk.light[0], sk.light[1])}%, ${rand(0.2, 0.55)})`;
+        g.lineWidth = rand(3, 16);
+        wave(g, w, h);
+      }
+      if (sk.stars) {
+        for (let i = 0; i < 220; i++) { g.fillStyle = `rgba(255,255,255,${rand(0.4, 1)})`; g.fillRect(rand(0, w), rand(0, h), rand(1, 2.5), rand(1, 2.5)); }
+      }
+      if (sk.gold) {
+        g.strokeStyle = 'rgba(240, 190, 70, 0.9)';
+        for (const y of [h * 0.5 - 18, h * 0.5 + 18]) { g.lineWidth = 6; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+      }
     }
     // Fingerlöcher
     g.fillStyle = '#111';
@@ -107,6 +143,15 @@ function ballTexture(color) {
       g.beginPath(); g.ellipse(x, y, r, r * 0.8, 0, 0, Math.PI * 2); g.fill();
     }
   });
+}
+
+function wave(g, w, h) {
+  g.beginPath();
+  const y = rand(0, h);
+  g.moveTo(0, y);
+  const f = rand(0.01, 0.04), a = rand(10, 50), ph = rand(0, 6);
+  for (let x = 0; x <= w; x += 8) g.lineTo(x, y + Math.sin(x * f + ph) * a);
+  g.stroke();
 }
 
 function signTexture() {
@@ -394,13 +439,17 @@ export class LaneScene {
     this.avatar = null;
   }
 
-  setPlayer(color) {
+  setPlayer(color, skin = 'classic') {
     if (this.avatar) this.scene.remove(this.avatar);
     this.avatar = makeAvatar(color);
     this.scene.add(this.avatar);
-    if (!this.ballTextures.has(color)) this.ballTextures.set(color, ballTexture(color));
-    this.ball.material.map = this.ballTextures.get(color);
-    this.ball.material.needsUpdate = true;
+    const key = BALL_SKINS[skin] ? skin : `classic:${color}`;
+    if (!this.ballTextures.has(key)) this.ballTextures.set(key, ballTexture(color, skin));
+    const m = this.ball.material;
+    m.map = this.ballTextures.get(key);
+    m.metalness = BALL_SKINS[skin]?.metal ?? 0;
+    m.roughness = BALL_SKINS[skin]?.gloss ?? 0.2;
+    m.needsUpdate = true;
     this.aimMat.color.set(color).lerp(new THREE.Color('#ffffff'), 0.35);
     this.armAngle = 0;
     this.armTarget = 0;

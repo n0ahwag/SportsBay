@@ -60,7 +60,7 @@ export class BowlingGame {
     this.frames = opts.frames === 5 ? 5 : 10;
     this.sync = opts.sync || null;
     this.pending.clear();
-    this.players = players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !!p.guest, local: p.local !== false, gone: false, rolls: [], aim: { x: 0, angle: 0 } }));
+    this.players = players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !!p.guest, ball: p.ball || 'classic', local: p.local !== false, gone: false, rolls: [], aim: { x: 0, angle: 0 } }));
     this.turn = 0;
     clearTimeout(this.nextTimer);
     this.phys.rackFull();
@@ -87,7 +87,7 @@ export class BowlingGame {
     if (fullRack) this.phys.rackFull();
     this.phys.holdBall(p.aim.x);
     this.aim = { ...p.aim };
-    this.view.setPlayer(p.color);
+    this.view.setPlayer(p.color, p.ball);
     this.view.armTarget = 0;
     this.phase = 'aim';
     this.swinging = false;

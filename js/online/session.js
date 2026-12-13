@@ -9,6 +9,7 @@
 // signal/<sid>                     Verbindungsaufbau zwischen Bildschirmen (WebRTC)
 import { loadFirebase, fb, db, profile } from './fb.js';
 import { Mesh } from './mesh.js';
+import { userData, ensureUser } from './profile.js';
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LEN = 5;
@@ -50,7 +51,7 @@ export async function listPublicLobbies() {
 export class OnlineSession {
   /** Neue Lobby anlegen; dieser Bildschirm ist Gastgeber. */
   static async create(settings) {
-    await loadFirebase();
+    await ensureUser();
     const me = profile();
     const sid = makeSid(me.uid);
     for (let tries = 0; tries < 8; tries++) {
@@ -58,7 +59,8 @@ export class OnlineSession {
       const metaRef = fb.ref(db, `lobbies/${code}/meta`);
       const meta = {
         name: settings.name, host: sid, visibility: settings.visibility, game: 'bowling',
-        frames: settings.frames, max: settings.max, status: 'open', created: fb.serverTimestamp(),
+        frames: settings.ranked ? 10 : settings.frames, max: settings.max, status: 'open', created: fb.serverTimestamp(),
+        ranked: !!settings.ranked,
       };
       const res = await fb.runTransaction(metaRef, (cur) => (cur ? undefined : meta), { applyLocally: false }).catch(() => null);
       if (res?.committed) {
@@ -72,7 +74,7 @@ export class OnlineSession {
 
   /** Einer bestehenden Lobby beitreten. Fehler: notfound | playing | full */
   static async join(code) {
-    await loadFirebase();
+    await ensureUser();
     code = normalizeCode(code);
     const snap = await fb.get(fb.ref(db, `lobbies/${code}`));
     const v = snap.val();
@@ -80,6 +82,11 @@ export class OnlineSession {
     const screens = v.screens || {};
     if (!Object.keys(screens).length) throw Object.assign(new Error('notfound'), { code: 'notfound' });
     const sid = makeSid(profile().uid);
+    if (v.meta.ranked) {
+      const u = userData();
+      if (!u || u.guest) throw Object.assign(new Error('ranked-guest'), { code: 'ranked-guest' });
+      if (u.level < 3) throw Object.assign(new Error('ranked-level'), { code: 'ranked-level' });
+    }
     if (!screens[sid]) {
       if (v.meta.status === 'playing') throw Object.assign(new Error('playing'), { code: 'playing' });
       const count = Object.values(screens).reduce((n, s) => n + Object.keys(s.players || {}).length, 0);
@@ -117,7 +124,11 @@ export class OnlineSession {
     const screenRef = this.ref(`screens/${this.sid}`);
     const present = async () => {
       await fb.onDisconnect(screenRef).remove();
-      await fb.update(screenRef, { uid: me.uid, name: (profile().name || 'Bildschirm').slice(0, 40), photo: profile().photo || null, joined: this.joinedAt ?? fb.serverTimestamp() });
+      const u = userData() || {};
+      await fb.update(screenRef, {
+        uid: me.uid, name: (u.name || profile().name || 'Bildschirm').slice(0, 40), photo: u.usePhoto ? u.photo : null,
+        level: u.level || 1, google: !u.guest, joined: this.joinedAt ?? fb.serverTimestamp(),
+      });
       this.pushPlayers();
     };
     await present();
@@ -195,7 +206,10 @@ export class OnlineSession {
   pushPlayers() {
     if (this.closed) return;
     const obj = {};
-    for (const p of this.localPlayers) obj[p.id] = { name: p.name.slice(0, 20), phone: !!p.phone, connected: !!p.connected, order: p.order || 0 };
+    for (const p of this.localPlayers) {
+      obj[p.id] = { name: p.name.slice(0, 20), phone: !!p.phone, connected: !!p.connected, order: p.order || 0, me: !!p.me, ball: p.ball || 'classic' };
+      if (p.me && typeof p.rating === 'number') obj[p.id].rating = p.rating;
+    }
     fb.set(this.ref(`screens/${this.sid}/players`), obj).catch((e) => console.warn('players', e));
   }
 
@@ -245,7 +259,7 @@ export class OnlineSession {
     if (this.meta.visibility !== 'public') { fb.remove(pubRef).catch(() => {}); return; }
     const count = this.allPlayers().length;
     const hostName = this.screens[this.sid]?.name || '';
-    const entry = { name: this.meta.name, host: hostName, count, max: this.meta.max, game: this.meta.game, status: this.meta.status, frames: this.meta.frames };
+    const entry = { name: this.meta.name, host: hostName, count, max: this.meta.max, game: this.meta.game, status: this.meta.status, frames: this.meta.frames, ranked: !!this.meta.ranked };
     const key = JSON.stringify(entry);
     if (key === this.pubKey && Date.now() - this.pubAt < 10 * 60 * 1000) return;
     this.pubKey = key;
@@ -259,9 +273,13 @@ export class OnlineSession {
     return fb.update(this.ref('meta'), part);
   }
 
-  rename(name) {
-    if (this.closed) return;
-    fb.update(this.ref(`screens/${this.sid}`), { name: String(name || 'Bildschirm').slice(0, 40) }).catch(() => {});
+  /** Name, Bild und Level dieses Bildschirms aktualisieren (nach Profiländerung) */
+  refreshScreen() {
+    if (this.closed || !this.screens[this.sid]) return;
+    const u = userData() || {};
+    fb.update(this.ref(`screens/${this.sid}`), {
+      name: String(u.name || 'Bildschirm').slice(0, 40), photo: u.usePhoto ? u.photo : null, level: u.level || 1, google: !u.guest,
+    }).catch(() => {});
   }
 
   kick(sid) {
@@ -274,7 +292,10 @@ export class OnlineSession {
     const all = this.allPlayers();
     if (!all.length) return;
     const players = {};
-    all.forEach((p, i) => { players[p.pid] = { sid: p.sid, name: p.name, color: colors[i % colors.length], phone: !!p.phone }; });
+    all.forEach((p, i) => {
+      players[p.pid] = { sid: p.sid, name: p.name, color: colors[i % colors.length], phone: !!p.phone, me: !!p.me, ball: p.ball || 'classic' };
+      if (typeof p.rating === 'number') players[p.pid].rating = p.rating;
+    });
     const round = (this.game?.round || 0) + 1;
     await fb.set(this.ref('game'), {
       info: { round, frames: this.meta.frames, order: all.map((p) => p.pid), players, startedAt: fb.serverTimestamp() },

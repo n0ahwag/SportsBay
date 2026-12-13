@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SportsBay</title>
-<meta name="theme-color" content="#0d0b1a">
+<meta name="theme-color" content="#7fd0f7">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='7' fill='%23ff5f6d'/><path fill='white' transform='translate(4.2 3.6) scale(.65)' d='M12 1.8c1.6 0 2.5 1.3 2.5 3 0 1.3-.6 2.2-.9 3.1-.2.6.2 1.2.7 2 .9 1.4 2 3.2 2 5.8 0 3.3-1.6 5.8-2.3 6.6-.3.3-.6.5-1 .5H11c-.4 0-.7-.2-1-.5-.7-.8-2.3-3.3-2.3-6.6 0-2.6 1.1-4.4 2-5.8.5-.8.9-1.4.7-2-.3-.9-.9-1.8-.9-3.1 0-1.7.9-3 2.5-3z'/></svg>">
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/fredoka.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/screen.css">
+<link rel="stylesheet" href="css/theme.css">
 <script type="importmap">
 { "imports": { "three": "./lib/three.module.js", "cannon-es": "./lib/cannon-es.js" } }
 </script>
@@ -39,49 +40,43 @@
 </div>
 
 <!-- Start -->
+<div id="beach" aria-hidden="true"></div>
+
 <section id="home" class="overlay">
-  <div class="lobby home">
-    <header class="lobby-head">
-      <div class="brand brand-lg"><span class="mark" data-pin></span><span>Sports<b>Bay</b></span></div>
-      <button class="account-chip" data-account></button>
+  <div class="home">
+    <header class="home-top">
+      <h1 class="logo" aria-label="SportsBay"><span class="l1" data-t="SPORTS">SPORTS</span><span class="l2" data-t="BAY">BAY</span><i data-art="ball" class="logo-ball"></i></h1>
+      <div class="home-right">
+        <ul class="pchips" id="homePlayers"></ul>
+        <button class="account-chip" data-account></button>
+      </div>
     </header>
 
-    <div class="home-hero">
-      <h1>Wie wollt ihr spielen?</h1>
-      <p>Dein Handy ist der Controller. Spielt zusammen vor einem Bildschirm oder online mit Freunden an anderen Orten.</p>
-    </div>
+    <div class="home-main">
+      <nav class="menu">
+        <button id="playLocal" class="menu-btn nav-default"><i data-art="local"></i><span>Lokal spielen<small>Alle an einem Bildschirm</small></span></button>
+        <button id="playOnline" class="menu-btn"><i data-art="online"></i><span>Online spielen<small>Mit Freunden an anderen Orten</small></span></button>
+        <button id="lbBtn" class="menu-btn"><i data-art="trophy"></i><span>Rekorde<small>Ranked und Bestenliste</small></span></button>
+        <button id="profileBtn" class="menu-btn"><i data-art="profile"></i><span>Profil<small>Level, Kugeln, Name</small></span></button>
+        <button id="optionsBtn" class="menu-btn"><i data-art="options"></i><span>Optionen<small>Ton, Vollbild, Steuerung</small></span></button>
+      </nav>
 
-    <div class="game-row">
-      <span class="eyebrow">Spiel</span>
-      <div class="game-pick">
-        <button class="game-card on" data-game="bowling"><span class="game-ico" data-pin></span><span><b>Bowling</b><small>1–8 Spieler</small></span></button>
-        <div class="game-card soon"><span class="game-ico ghost"><i data-icon="plus"></i></span><span><b>Weitere Spiele</b><small>folgen bald</small></span></div>
+      <div class="games-bubble">
+        <p id="gameBlurb"><b>Bowling</b> mit dem Handy als Kugel: ausholen, schwingen, loslassen. Mit Drall aus dem Handgelenk.<br><span>1–8 Spieler · lokal oder online</span></p>
+        <div class="game-tiles">
+          <button class="game-tile on" data-game="bowling"><span class="tile-art"><i data-art="bowling"></i></span><b>Bowling</b></button>
+          <div class="game-tile soon" data-nav><span class="tile-art pink"><i data-art="pingpong"></i></span><b>Tischtennis</b><span class="soon-tag">Bald</span></div>
+          <div class="game-tile soon" data-nav><span class="tile-art green"><i data-art="frisbee"></i></span><b>Frisbee</b><span class="soon-tag">Bald</span></div>
+        </div>
       </div>
     </div>
 
-    <div class="mode-grid">
-      <button id="playLocal" class="mode-card">
-        <span class="mode-ico"><i data-icon="monitor"></i></span>
-        <span class="mode-text">
-          <b>Lokal spielen</b>
-          <span>Alle vor einem Bildschirm. Jeder verbindet sein Handy per QR-Code.</span>
-          <small><i data-icon="users"></i>1–4 Spieler</small>
-        </span>
-        <i data-icon="right" class="go"></i>
-      </button>
-      <button id="playOnline" class="mode-card online">
-        <span class="mode-ico"><i data-icon="globe"></i></span>
-        <span class="mode-text">
-          <b>Online spielen</b>
-          <span>Mit Freunden an anderen Orten. Jeder Ort braucht einen Bildschirm, jeder Spieler ein Handy.</span>
-          <small><i data-icon="users"></i>bis 8 Spieler · bis 4 pro Bildschirm</small>
-        </span>
-        <i data-icon="right" class="go"></i>
-      </button>
-    </div>
-
-    <footer class="home-foot">
-      <button class="link" data-privacy>Datenschutz</button>
+    <footer class="home-bottom">
+      <button class="pill-btn" id="phoneJoinBtn"><i data-icon="phone"></i><span>Handy verbinden · <b class="phone-code">····</b></span></button>
+      <div class="key-hints" id="keyHints"><span><b class="key">A</b>Auswählen</span><span><b class="key b">B</b>Zurück</span></div>
+      <span class="spacer"></span>
+      <button class="pill-btn ghost" data-privacy>Datenschutz</button>
+      <span class="pill-btn ghost static">SportsBay v1.3</span>
     </footer>
   </div>
 </section>
@@ -91,7 +86,7 @@
   <div class="lobby">
     <header class="lobby-head">
       <div class="head-left">
-        <button class="icon-btn" data-home title="Zurück"><i data-icon="left"></i></button>
+        <button class="back-btn" data-home><i data-icon="left"></i>Zurück</button>
         <div class="head-title"><span class="eyebrow">Lokal · Bowling</span><h1>Spieler verbinden</h1></div>
       </div>
       <button class="account-chip" data-account></button>
@@ -142,7 +137,7 @@
   <div class="lobby">
     <header class="lobby-head">
       <div class="head-left">
-        <button class="icon-btn" data-home title="Zurück"><i data-icon="left"></i></button>
+        <button class="back-btn" data-home><i data-icon="left"></i>Zurück</button>
         <div class="head-title"><span class="eyebrow">Online · Bowling</span><h1>Lobby finden</h1></div>
       </div>
       <button class="account-chip" data-account></button>
@@ -170,6 +165,11 @@
             <div class="seg" id="maxSeg"><button data-v="2">2</button><button data-v="4">4</button><button data-v="6">6</button><button data-v="8">8</button></div>
           </div>
         </div>
+        <div class="field">
+          <span class="field-label">Spielart</span>
+          <div class="seg" id="rankedSeg"><button data-v="casual">Freundschaftsspiel</button><button data-v="ranked"><i data-icon="trophy"></i>Ranked</button></div>
+          <span class="field-hint" id="rankedHint"></span>
+        </div>
         <button id="createBtn" class="btn btn-primary btn-block">Lobby erstellen<i data-icon="right"></i></button>
 
         <div class="divider"><span>oder mit Code beitreten</span></div>
@@ -196,7 +196,7 @@
   <div class="lobby">
     <header class="lobby-head">
       <div class="head-left">
-        <button id="leaveRoomBtn" class="icon-btn" title="Lobby verlassen"><i data-icon="left"></i></button>
+        <button id="leaveRoomBtn" class="back-btn"><i data-icon="left"></i>Verlassen</button>
         <div class="head-title"><span class="eyebrow" id="roomEyebrow">Online-Lobby</span><h1 id="roomTitle">Lobby</h1></div>
       </div>
       <div class="invite">
@@ -251,6 +251,7 @@
     <span class="eyebrow">Endstand</span>
     <h1 id="winnerLine">Spiel vorbei</h1>
     <ol id="ranking" class="ranking"></ol>
+    <div id="xpCard" class="xp-card hidden"></div>
     <div class="actions" id="resultActions">
       <button id="lobbyBtn" class="btn btn-secondary"><i data-icon="users"></i>Spieler ändern</button>
       <button id="againBtn" class="btn btn-primary"><i data-icon="refresh"></i>Nochmal spielen</button>
@@ -262,26 +263,85 @@
 </section>
 
 <!-- Konto -->
-<dialog id="accountDlg" class="dlg">
+<dialog id="accountDlg" class="dlg wide">
   <div class="dlg-head">
     <h2>Dein Profil</h2>
     <button class="icon-btn" data-close title="Schließen"><i data-icon="close"></i></button>
   </div>
   <div class="profile">
     <span class="avatar lg" id="accAvatar"></span>
-    <div><div class="profile-name" id="accName"></div><div class="profile-sub" id="accSub"></div></div>
+    <div class="profile-main">
+      <div class="profile-name"><span id="accName"></span><span class="lvl" id="accLevel"></span></div>
+      <div class="profile-sub" id="accSub"></div>
+      <div class="xpbar"><span id="accXpFill"></span></div>
+      <div class="xp-text" id="accXpText"></div>
+    </div>
   </div>
-  <label class="field" id="guestNameField">
-    <span class="field-label">Name dieses Bildschirms</span>
-    <input id="guestName" class="input" maxlength="24" autocomplete="off" placeholder="z. B. Wohnzimmer oder Noah">
-    <span class="field-hint">Wird in Online-Lobbys angezeigt.</span>
-  </label>
-  <div id="googleBox">
-    <button id="googleBtn" class="btn btn-google btn-block"><span data-google></span>Mit Google anmelden</button>
-    <p class="fine">Freiwillig. Damit behältst du dein Profil auf all deinen Geräten. Gespeichert werden nur Name und Profilbild, keine E-Mail-Adresse.</p>
+  <div class="tabs" id="profTabs">
+    <button data-tab="profile" class="on">Profil</button>
+    <button data-tab="rewards">Belohnungen</button>
+    <button data-tab="ranked">Ranked</button>
   </div>
-  <button id="signOutBtn" class="btn btn-secondary btn-block hidden"><i data-icon="logout"></i>Abmelden</button>
+
+  <div class="tab-pane" data-pane="profile">
+    <label class="field">
+      <span class="field-label">Benutzername</span>
+      <div class="code-row">
+        <input id="profName" class="input" maxlength="20" autocomplete="off" placeholder="Dein Name">
+        <button id="profSave" class="btn btn-secondary">Speichern</button>
+      </div>
+      <span class="field-hint">2–20 Zeichen. Erscheint in Lobbys, Ergebnissen und Bestenlisten.</span>
+    </label>
+    <div class="field">
+      <span class="field-label">Profilfarbe</span>
+      <div class="color-pick" id="colorPick"></div>
+    </div>
+    <label class="check hidden" id="photoRow"><input type="checkbox" id="usePhoto"><span>Google-Profilbild anzeigen</span></label>
+    <div class="field">
+      <span class="field-label">Statistik Bowling</span>
+      <div class="stat-grid" id="statsGrid"></div>
+    </div>
+    <div id="googleBox">
+      <button id="googleBtn" class="btn btn-google btn-block"><span data-google></span>Mit Google anmelden</button>
+      <p class="fine">Freiwillig, aber empfohlen: Dein Level und deine Freischaltungen bleiben dann auf allen Geräten erhalten, und du kannst Ranked spielen. Gespeichert werden nur Name und Profilbild, keine E-Mail-Adresse.</p>
+    </div>
+    <button id="signOutBtn" class="btn btn-secondary btn-block hidden"><i data-icon="logout"></i>Abmelden</button>
+  </div>
+
+  <div class="tab-pane hidden" data-pane="rewards">
+    <p class="fine top">Mit jedem Spiel sammelst du XP. Neue Level schalten Kugeln, Funktionen und Spiele frei. Tippe eine freigeschaltete Kugel an, um sie zu benutzen.</p>
+    <ul class="reward-list" id="rewardList"></ul>
+  </div>
+
+  <div class="tab-pane hidden" data-pane="ranked">
+    <div class="rank-card" id="rankCard"></div>
+    <div class="panel-head lb-head"><h3>Bestenliste Bowling</h3><button id="lbRefresh" class="icon-btn sm" title="Aktualisieren"><i data-icon="refresh"></i></button></div>
+    <ol class="lb-list" id="lbList"></ol>
+  </div>
   <p id="accErr" class="form-msg"></p>
+</dialog>
+
+<!-- Handy verbinden -->
+<dialog id="phoneDlg" class="dlg">
+  <div class="dlg-head"><h2>Handy verbinden</h2><button class="icon-btn" data-close title="Schließen"><i data-icon="close"></i></button></div>
+  <div class="phone-pair">
+    <div class="qr-card"><div class="qr qr-target"><div class="spinner"></div></div></div>
+    <div class="room"><span class="eyebrow">Raumcode</span><span class="room-code phone-code">····</span><span class="url join-url"></span></div>
+  </div>
+  <p class="fine">QR-Code mit der Handy-Kamera scannen. Danach steuerst du mit dem Handy auch die Menüs: Steuerkreuz zum Auswählen, A zum Bestätigen, B für Zurück.</p>
+</dialog>
+
+<!-- Optionen -->
+<dialog id="optionsDlg" class="dlg">
+  <div class="dlg-head"><h2>Optionen</h2><button class="icon-btn" data-close title="Schließen"><i data-icon="close"></i></button></div>
+  <div class="opt-list">
+    <div class="setting"><div><div class="setting-name">Ton</div><div class="setting-desc">Geräusche und Musik-Jingles</div></div>
+      <div class="seg" id="optSound"><button data-v="on">An</button><button data-v="off">Aus</button></div></div>
+    <div class="setting"><div><div class="setting-name">Vollbild</div><div class="setting-desc">Ideal für Fernseher und Beamer</div></div>
+      <button class="btn btn-secondary btn-sm" id="optFs"><i data-icon="expand"></i>Umschalten</button></div>
+    <div class="setting"><div><div class="setting-name">Empfindlichkeit ohne Handy</div><div class="setting-desc">Wie stark schiefe Würfe per Maus oder Finger abweichen</div></div>
+      <div class="seg" id="optSens"><button data-v="low">Wenig</button><button data-v="mid">Mittel</button><button data-v="high">Stark</button></div></div>
+  </div>
 </dialog>
 
 <!-- Datenschutz -->
@@ -293,7 +353,8 @@
   <div class="prose">
     <p><b>Lokal spielen:</b> Handy und Bildschirm verbinden sich direkt miteinander. Für den Verbindungsaufbau wird kurz der Dienst PeerJS (0.peerjs.com) genutzt. Es werden keine Konten angelegt und keine Spielstände gespeichert.</p>
     <p><b>Online spielen:</b> Für Lobbys nutzen wir Google Firebase (Rechenzentrum in Belgien). Gespeichert werden eine zufällige Kennung, der Name des Bildschirms, die Spielernamen und der Spielstand der Lobby. Die Bildschirme verbinden sich für das Live-Bild direkt miteinander; dafür wird ein Google-STUN-Server genutzt.</p>
-    <p><b>Google-Anmeldung (freiwillig):</b> Gespeichert werden dein Anzeigename und dein Profilbild, keine E-Mail-Adresse. Abmelden kannst du dich jederzeit unter „Dein Profil“.</p>
+    <p><b>Profil und Fortschritt:</b> Zu deiner zufälligen Kennung speichern wir deinen Benutzernamen, Profilfarbe, gewählte Kugel, XP/Level und eine Spielstatistik (Spiele, Siege, Punkte, Strikes, Spares). Wer Ranked spielt, erscheint mit Name, Wertung und Anzahl der Spiele in der Bestenliste.</p>
+    <p><b>Google-Anmeldung (freiwillig):</b> Zusätzlich werden dein Anzeigename und – wenn du es erlaubst – dein Profilbild genutzt, keine E-Mail-Adresse. Abmelden kannst du dich jederzeit unter „Dein Profil“.</p>
     <p><b>Bewegungssensoren:</b> Die Daten des Handys werden nur zur Steuerung an deinen Bildschirm geschickt und nicht gespeichert.</p>
     <p><b>Lokaler Speicher:</b> Einstellungen wie Name, Ton und Empfindlichkeit werden nur in deinem Browser gespeichert.</p>
     <p><b>Verantwortlich:</b> <span id="privacyOwner">Name und Kontaktadresse hier eintragen</span></p>

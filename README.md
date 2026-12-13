@@ -34,6 +34,10 @@ Mit den Pfeiltasten links/rechts verschiebst du die Position, mit A/D änderst d
 
 Falls die Kurve in die falsche Richtung geht: am Handy ⚙︎ → **Drall-Richtung umkehren**.
 
+**Handy als Fernbedienung:** Schon auf dem Startbildschirm unten auf **Handy verbinden** tippen (oder den Raumcode
+eingeben). Außerhalb des Spiels zeigt das Handy ein Steuerkreuz mit **A** (Auswählen) und **B** (Zurück); die Auswahl
+am Bildschirm ist gelb umrandet. Am Laptop gehen auch Pfeiltasten, Enter und Esc.
+
 ## Online spielen
 
 1. Jeder Ort öffnet SportsBay auf seinem Bildschirm und wählt **Online spielen**.
@@ -45,6 +49,22 @@ Falls die Kurve in die falsche Richtung geht: am Handy ⚙︎ → **Drall-Richtu
 
 Verlässt der Gastgeber die Lobby, übernimmt automatisch der nächste Bildschirm. Verlässt ein Bildschirm ein laufendes Spiel,
 werden seine Spieler übersprungen.
+
+## Profil, Level und Ranked
+
+- **Profil:** oben rechts. Benutzername, Profilfarbe und (mit Google) Profilbild lassen sich ändern. Dazu eine Statistik.
+- **XP und Level:** Jedes beendete Spiel bringt XP (Spiel beendet, Strikes, Spares, Punkte, Sieg, +50 % in Ranked).
+  Die XP bekommt der Spieler mit dem Stern **Dein Profil** – an einem Bildschirm mit mehreren Spielern lässt sich das per
+  **Das bin ich** umstellen.
+- **Belohnungen:** Neue Kugeln (Ozean, Flamme, Galaxie, Eis, Gold, Neon, Regenbogen, Champion), Ranked ab Level 3 und
+  neue Spiele, sobald es sie gibt. Die Liste steht in `js/progress.js` (`UNLOCKS`).
+- **Ranked:** Beim Erstellen einer Online-Lobby **Ranked** wählen (Google-Konto und Level 3 nötig). Immer 10 Frames,
+  ein Spieler pro Bildschirm. Wertung nach Elo (Start 1000), Ränge Bronze bis Champion, **Bestenliste** auf der Startseite.
+  Jeder künftige Spielmodus bekommt seine eigene Wertung (`RANKED_MODES`).
+
+Ohne eigenen Server (in Firebase kostenpflichtig) schreibt jeder Bildschirm seine Werte selbst. Die Sicherheitsregeln
+begrenzen das (nur eigenes Profil, XP nur steigend und höchstens +600 pro Schreibvorgang, Wertung höchstens ±150 pro Spiel,
+Bestenliste muss zum Profil passen, Ranked nur mit Google-Konto). Wer es darauf anlegt, kann trotzdem schummeln.
 
 ## Technik
 
