@@ -1,0 +1,98 @@
+:root {
+  --bg: #140d24;
+  --card: rgba(255, 255, 255, 0.06);
+  --line: rgba(255, 255, 255, 0.12);
+  --text: #fff6ea;
+  --muted: #c9b8d8;
+  --sun: #ffb347;
+  --coral: #ff5e7e;
+  --violet: #8a6cff;
+  --teal: #2ec4b6;
+  --me: #ff5e7e;
+  --font: "Avenir Next", "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; min-height: 100%; background: radial-gradient(ellipse at 50% 110%, rgba(255, 94, 126, 0.3), transparent 60%), var(--bg);
+  color: var(--text); font-family: var(--font); overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+body { padding: env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 16px); min-height: 100dvh; display: flex; flex-direction: column; }
+button { font: inherit; cursor: pointer; }
+input { font: inherit; -webkit-user-select: text; user-select: text; }
+.hidden { display: none !important; }
+
+.top { display: flex; align-items: center; gap: 10px; padding: 12px 0; }
+.logo { font-weight: 800; font-size: 22px; flex: 1; background: linear-gradient(90deg, var(--sun), var(--coral) 55%, var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.logo span { font-style: italic; }
+.pill { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--card); color: var(--muted); }
+.pill.ok { background: rgba(46, 196, 182, 0.2); color: #9ff3ea; }
+.pill.bad { background: rgba(255, 94, 126, 0.2); color: #ffc2cf; }
+.icon { background: var(--card); border: 1px solid var(--line); color: var(--text); border-radius: 12px; width: 38px; height: 38px; font-size: 18px; }
+
+.screen { display: flex; flex-direction: column; gap: 14px; }
+h1 { font-size: 26px; margin: 8px 0 4px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); margin: 0; }
+label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--muted); }
+input {
+  background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line); border-radius: 14px; color: var(--text);
+  padding: 14px 16px; font-size: 20px; outline: none;
+}
+#room { font-size: 30px; letter-spacing: 0.3em; text-align: center; font-weight: 800; text-transform: uppercase; }
+input:focus { border-color: var(--sun); }
+.note { font-size: 13px; color: var(--muted); margin: 0; line-height: 1.45; }
+.err { color: #ffb0c0; font-size: 14px; margin: 0; min-height: 1em; }
+
+button.primary, button.ghost { border-radius: 999px; padding: 14px 20px; font-weight: 800; font-size: 17px; border: 0; }
+button.primary { background: linear-gradient(90deg, var(--sun), var(--coral)); color: #2a103f; }
+button.ghost { background: var(--card); color: var(--text); border: 1px solid var(--line); }
+button.big { padding: 18px; font-size: 19px; }
+button:disabled { opacity: 0.5; }
+
+.me { display: flex; align-items: center; gap: 12px; }
+.me input { flex: 1; font-weight: 700; }
+.ballicon { display: inline-block; width: 22px; height: 22px; border-radius: 50%; flex: none; background: radial-gradient(circle at 35% 30%, #fff8, var(--c, var(--me)) 45%, #0006); }
+#meBall { width: 40px; height: 40px; }
+
+.plist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.plist li { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 12px; padding: 10px 12px; font-weight: 600; }
+.plist li i { color: var(--muted); font-style: normal; font-weight: 400; font-size: 13px; }
+.plist li b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.plist li.cur { outline: 2px solid var(--sun); }
+.plist.mini li { padding: 7px 10px; font-size: 14px; }
+#rank li { font-size: 20px; border-left: 5px solid var(--c); }
+
+.practice { background: var(--card); border-radius: 16px; padding: 14px; display: grid; gap: 8px; }
+.readout { font-size: 17px; text-align: center; min-height: 1.4em; color: var(--muted); }
+.readout b { color: var(--text); font-size: 22px; }
+
+.banner { font-size: 22px; font-weight: 800; text-align: center; padding: 14px; border-radius: 16px; background: var(--card); }
+.banner small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); margin-top: 3px; }
+.banner.go { background: linear-gradient(90deg, color-mix(in srgb, var(--me) 55%, transparent), color-mix(in srgb, var(--me) 20%, transparent)); }
+
+.aim { display: grid; gap: 8px; }
+.aim .row { display: grid; grid-template-columns: 1fr 72px 72px; gap: 8px; align-items: center; }
+.aim span { color: var(--muted); font-size: 15px; }
+.rep { height: 52px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.1); color: var(--text); font-size: 22px; touch-action: none; }
+.rep:active { background: rgba(255, 255, 255, 0.25); }
+
+/* Großer Knopf unten */
+#throwZone { margin-top: auto; padding-top: 14px; }
+.hold {
+  height: min(42vh, 340px); border-radius: 32px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--me) 85%, white), var(--me) 55%, color-mix(in srgb, var(--me) 60%, black));
+  box-shadow: 0 14px 0 color-mix(in srgb, var(--me) 45%, black), 0 20px 40px rgba(0, 0, 0, 0.4);
+  touch-action: none; transition: transform 0.08s, box-shadow 0.08s;
+}
+#throwZone.mini .hold { height: min(26vh, 200px); }
+.hold .lbl { font-size: 34px; font-weight: 900; letter-spacing: 0.08em; color: #fff; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.25); }
+.hold .sub { font-size: 14px; color: rgba(255, 255, 255, 0.85); text-align: center; padding: 0 16px; }
+.hold.down { transform: translateY(10px); box-shadow: 0 4px 0 color-mix(in srgb, var(--me) 45%, black), 0 8px 20px rgba(0, 0, 0, 0.4); }
+
+dialog { background: #22163a; color: var(--text); border: 1px solid var(--line); border-radius: 20px; padding: 20px; width: min(92vw, 420px); }
+dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+dialog h2 { margin-bottom: 14px; }
+.tog { flex-direction: row; align-items: center; gap: 12px; font-size: 16px; color: var(--text); margin-bottom: 12px; }
+.tog input { width: 22px; height: 22px; }
+dialog .note { margin-bottom: 14px; }
+dialog button { width: 100%; }

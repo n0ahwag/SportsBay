@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SportsBay Bowling</title>
+<meta name="theme-color" content="#140d24">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎳</text></svg>">
+<link rel="stylesheet" href="css/screen.css">
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.js", "cannon-es": "./lib/cannon-es.js" } }
+</script>
+<script src="lib/peerjs.min.js"></script>
+</head>
+<body>
+<div id="view"></div>
+
+<!-- Spielanzeige -->
+<div id="hud" class="hidden">
+  <div id="scoreboard"></div>
+  <div id="turn"></div>
+  <div id="hint" class="hidden"></div>
+  <div id="big" class="big"></div>
+  <div id="info" class="hidden"></div>
+</div>
+
+<div id="topbar" class="hidden">
+  <button id="qrMiniBtn" title="QR-Code zum Beitreten">📱 <span id="roomMini">····</span></button>
+  <button id="soundBtn" title="Ton">🔇</button>
+  <button id="fsBtn" title="Vollbild">⛶</button>
+  <div id="qrMini" class="hidden"></div>
+</div>
+
+<!-- Lobby -->
+<section id="lobby" class="overlay">
+  <div class="card">
+    <header>
+      <div class="logo">Sports<span>Bay</span></div>
+      <div class="game">🎳 Bowling</div>
+    </header>
+    <div class="cols">
+      <div class="join">
+        <h2>Handy als Controller</h2>
+        <div id="qr" class="qr"><div class="spinner"></div></div>
+        <div class="code">Raumcode <b id="roomCode">····</b></div>
+        <div class="url" id="joinUrl"></div>
+        <p id="joinStatus" class="small">Verbinde mit dem Vermittlungsdienst …</p>
+      </div>
+      <div class="players">
+        <h2>Spieler</h2>
+        <ul id="slots"></ul>
+        <div class="btns">
+          <button id="guestBtn" class="ghost">+ Spieler ohne Handy</button>
+          <button id="startBtn" class="primary" disabled>Spiel starten</button>
+        </div>
+        <ol class="howto">
+          <li>QR-Code mit der Handy-Kamera scannen</li>
+          <li>Handy wie eine Bowlingkugel halten</li>
+          <li>Knopf gedrückt halten, ausholen, schwingen, loslassen</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Ergebnis -->
+<section id="results" class="overlay hidden">
+  <div class="card narrow">
+    <h1>Spiel vorbei!</h1>
+    <ol id="ranking"></ol>
+    <div class="btns">
+      <button id="lobbyBtn" class="ghost">Spieler ändern</button>
+      <button id="againBtn" class="primary">Nochmal spielen</button>
+    </div>
+  </div>
+</section>
+
+<script type="module" src="js/host.js"></script>
+</body>
+</html>

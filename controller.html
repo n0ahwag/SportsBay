@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>SportsBay Controller</title>
+<meta name="theme-color" content="#140d24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎳</text></svg>">
+<link rel="stylesheet" href="css/controller.css">
+<script src="lib/peerjs.min.js"></script>
+</head>
+<body>
+<div class="top">
+  <div class="logo">Sports<span>Bay</span></div>
+  <div id="conn" class="pill">offline</div>
+  <button id="gear" class="icon" title="Einstellungen">⚙︎</button>
+</div>
+
+<!-- Beitreten -->
+<section id="sJoin" class="screen">
+  <h1>Handy als Controller</h1>
+  <label>Raumcode<input id="room" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label>
+  <label>Dein Name<input id="name" maxlength="14" autocomplete="nickname" placeholder="z. B. Alex"></label>
+  <button id="joinBtn" class="primary big">Los geht's</button>
+  <p class="note">Beim Start fragt dein Handy, ob die Seite Bewegungen nutzen darf. Bitte erlauben, sonst gibt es nur die Wisch-Steuerung.</p>
+  <p id="joinErr" class="err"></p>
+</section>
+
+<!-- Lobby -->
+<section id="sLobby" class="screen hidden">
+  <div class="me"><span class="ballicon" id="meBall"></span><input id="meName" maxlength="14" aria-label="Name"></div>
+  <ul id="lobbyList" class="plist"></ul>
+  <button id="startBtn" class="primary big">Spiel starten</button>
+  <div class="practice">
+    <h2>Probeschwung</h2>
+    <p class="note">Halte den Knopf, hol aus wie beim Bowling, schwinge nach vorne und lass los.</p>
+    <div id="practiceOut" class="readout">–</div>
+  </div>
+</section>
+
+<!-- Spiel -->
+<section id="sPlay" class="screen hidden">
+  <div id="turnBanner" class="banner">Warte …</div>
+  <div id="aim" class="aim">
+    <div class="row"><span>Position</span><button class="rep" data-kind="x" data-dir="-1">◀</button><button class="rep" data-kind="x" data-dir="1">▶</button></div>
+    <div class="row"><span>Richtung</span><button class="rep" data-kind="angle" data-dir="-1">↶</button><button class="rep" data-kind="angle" data-dir="1">↷</button></div>
+  </div>
+  <div id="feedback" class="readout">–</div>
+  <div id="scoresMini" class="plist mini"></div>
+</section>
+
+<!-- Ergebnis -->
+<section id="sOver" class="screen hidden">
+  <h1>Spiel vorbei!</h1>
+  <ol id="rank" class="plist"></ol>
+  <button id="againBtn" class="primary big">Nochmal spielen</button>
+  <button id="lobbyBtn" class="ghost">Spieler ändern</button>
+</section>
+
+<!-- Wurf-Knopf (Bewegungssensoren) bzw. Wischfeld -->
+<div id="throwZone" class="hidden">
+  <div id="holdBtn" class="hold"><span class="lbl">HALTEN</span><span class="sub">ausholen · schwingen · loslassen</span></div>
+</div>
+
+<!-- Einstellungen -->
+<dialog id="settings">
+  <h2>Einstellungen</h2>
+  <label class="tog"><input type="checkbox" id="optInvert"> Drall-Richtung umkehren</label>
+  <label class="tog"><input type="checkbox" id="optSwipe"> Wisch-Steuerung statt Bewegung</label>
+  <p class="note" id="sensorInfo"></p>
+  <button id="settingsClose" class="primary">Fertig</button>
+</dialog>
+
+<script type="module" src="js/controller.js"></script>
+</body>
+</html>

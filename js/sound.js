@@ -1,0 +1,129 @@
+// Synthetische Sounds per WebAudio, keine Dateien nötig.
+
+export class Sound {
+  constructor() {
+    this.ctx = null;
+    this.muted = localStorage.getItem('sb-muted') === '1';
+    this.lastHit = 0;
+  }
+
+  unlock() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.8;
+      this.master.connect(this.ctx.destination);
+      this.noise = this.makeNoise();
+      this.setupRoll();
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  }
+
+  get ready() { return this.ctx && this.ctx.state === 'running'; }
+
+  setMuted(m) {
+    this.muted = m;
+    localStorage.setItem('sb-muted', m ? '1' : '0');
+    if (this.master) this.master.gain.value = m ? 0 : 0.8;
+  }
+
+  makeNoise() {
+    const len = this.ctx.sampleRate * 1.5;
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+
+  setupRoll() {
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 180;
+    this.rollGain = this.ctx.createGain();
+    this.rollGain.gain.value = 0;
+    src.connect(lp).connect(this.rollGain).connect(this.master);
+    src.start();
+    this.rollFilter = lp;
+  }
+
+  /** Rollgeräusch, speed in m/s (0 = aus). */
+  roll(speed, onLane = true) {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    const v = onLane ? Math.min(1, speed / 9) : 0;
+    this.rollGain.gain.setTargetAtTime(v * 0.9, t, 0.05);
+    this.rollFilter.frequency.setTargetAtTime(120 + v * 160, t, 0.05);
+  }
+
+  /** Aufprall: strength 0..1, kind 'pin' | 'ball' | 'thud' */
+  hit(strength, kind = 'pin') {
+    if (!this.ready) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastHit < 0.012) return;
+    this.lastHit = now;
+    const s = Math.min(1, strength);
+    // Rauschanteil (Klappern)
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = kind === 'thud' ? 300 : 1800 + Math.random() * 1400;
+    bp.Q.value = kind === 'thud' ? 1 : 2.5;
+    const g = this.ctx.createGain();
+    const dur = kind === 'thud' ? 0.25 : 0.09 + s * 0.08;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.25 + s * 0.6, now + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    src.connect(bp).connect(g).connect(this.master);
+    src.start(now, Math.random());
+    src.stop(now + dur + 0.02);
+    // Holz-Ton
+    if (kind !== 'thud') {
+      const o = this.ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.value = (kind === 'ball' ? 420 : 760) + Math.random() * 260;
+      const og = this.ctx.createGain();
+      og.gain.setValueAtTime(0.0001, now);
+      og.gain.exponentialRampToValueAtTime(0.12 + s * 0.25, now + 0.003);
+      og.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+      o.connect(og).connect(this.master);
+      o.start(now);
+      o.stop(now + 0.09);
+    }
+  }
+
+  jingle(kind) {
+    if (!this.ready) return;
+    const seqs = {
+      strike: [523, 659, 784, 1047, 784, 1047],
+      spare: [523, 659, 784, 988],
+      gutter: [330, 262],
+      win: [523, 659, 784, 1047, 1319],
+      join: [660, 990],
+      turn: [740, 988],
+    };
+    const notes = seqs[kind] || seqs.join;
+    const step = kind === 'gutter' ? 0.18 : 0.09;
+    notes.forEach((f, i) => {
+      const t = this.ctx.currentTime + i * step;
+      const o = this.ctx.createOscillator();
+      o.type = kind === 'gutter' ? 'sawtooth' : 'square';
+      o.frequency.value = f;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.09, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + step * 1.8);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 2400;
+      o.connect(lp).connect(g).connect(this.master);
+      o.start(t);
+      o.stop(t + step * 2);
+    });
+  }
+}
