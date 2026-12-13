@@ -280,3 +280,104 @@ export class PointerSwing {
     return { ok: true, power, spin: Math.abs(spin) < 0.1 ? 0 : spin, dir };
   }
 }
+
+// ---------- Tischtennis: Schläger-Schwung ----------
+
+export const PADDLE = {
+  start: 260,  // Grad/s: ab hier beginnt ein Schlag
+  full: 1350,  // Grad/s: volle Kraft
+  cool: 300,   // ms Pause nach einem Schlag
+};
+
+/**
+ * Erkennt Schläge ohne Knopf: Sobald das Handy schnell gedreht wird, wird der Schlag ausgewertet.
+ * Vorhand oder Rückhand ergibt sich aus der Drehrichtung um die senkrechte Achse:
+ * Rechtshänder-Vorhand zieht von rechts nach links (von oben gesehen gegen den Uhrzeigersinn),
+ * die Rückhand von links nach rechts. Bei Linkshändern ist es umgekehrt.
+ * onStroke({ stroke: 'fh'|'bh', power, yaw, peak, t }) wird beim Schlag aufgerufen.
+ */
+export class PaddleSwing {
+  constructor() {
+    this.hand = 'R';
+    this.swap = false;
+    this.up = null;
+    this.axisMap = (typeof localStorage !== 'undefined' && localStorage.getItem('sb-axismap')) || (IS_IOS ? 'webkit' : 'spec');
+    this.buf = [];
+    this.peak = null;
+    this.coolUntil = 0;
+    this.lastT = 0;
+    this.onStroke = null;
+    this.enabled = false;
+  }
+
+  setOrientation(beta, gamma) {
+    if (beta === null || gamma === null || beta === undefined) return;
+    this.up = upFromOrientation(beta, gamma);
+  }
+
+  feed(rate, t = performance.now()) {
+    if (!rate) return;
+    const raw = [rate.alpha || 0, rate.beta || 0, rate.gamma || 0];
+    const dt = clamp((t - (this.lastT || t)) / 1000, 0, 0.1);
+    this.lastT = t;
+    const w = (AXIS_MAPS[this.axisMap] || AXIS_MAPS.spec)(...raw);
+    const mag = len(w);
+    this.buf.push({ t, raw, w, mag, dt, up: this.up ? [...this.up] : null });
+    while (this.buf.length && t - this.buf[0].t > 700) this.buf.shift();
+    if (!this.enabled) return;
+    if (!this.peak) {
+      if (mag > PADDLE.start && t > this.coolUntil) this.peak = { t0: t, t, max: mag };
+      return;
+    }
+    if (mag > this.peak.max) { this.peak.max = mag; this.peak.t = t; }
+    if (mag < this.peak.max * 0.45 || t - this.peak.t0 > 320) this.finish(t);
+  }
+
+  finish(t) {
+    const pk = this.peak;
+    this.peak = null;
+    this.coolUntil = t + PADDLE.cool;
+    // Beginn der Bewegung suchen (ruhiger Moment davor liefert die Richtung "oben")
+    let i0 = this.buf.findIndex((s) => s.t >= pk.t0);
+    while (i0 > 0 && this.buf[i0 - 1].mag > 60 && pk.t0 - this.buf[i0 - 1].t < 350) i0--;
+    const seg = this.buf.slice(i0);
+    let u = (this.buf[Math.max(0, i0 - 1)] || {}).up || this.up;
+    if (!u) u = [0, 1, 0];
+    // "Oben" mit dem Gyroskop mitdrehen und Drehung um die Senkrechte aufsummieren
+    let yaw = 0;
+    for (const s of seg) {
+      const wr = scale(s.w, D2R);
+      yaw += dot(wr, u) * s.dt;
+      u = norm(sub(u, scale(cross(wr, u), s.dt)));
+    }
+    this.detectAxisMap(seg);
+    const yawDeg = yaw / D2R;
+    let fh = yawDeg > 0;
+    if (this.hand === 'L') fh = !fh;
+    if (this.swap) fh = !fh;
+    const power = clamp(0.08 + (pk.max - PADDLE.start) / (PADDLE.full - PADDLE.start) * 0.92, 0.08, 1);
+    this.onStroke?.({ stroke: fh ? 'fh' : 'bh', power, yaw: Math.round(yawDeg), peak: Math.round(pk.max), t: pk.t });
+  }
+
+  /** Achsenbelegung wie beim Bowling an den Lage-Sensoren prüfen (nur bei eindeutigem Ergebnis übernehmen). */
+  detectAxisMap(seg) {
+    const first = seg.findIndex((s) => s.up);
+    if (first < 0 || seg.length < 6) return;
+    const errs = {};
+    for (const [name, map] of Object.entries(AXIS_MAPS)) {
+      let u = [...seg[first].up], err = 0, n = 0;
+      for (let i = first + 1; i < seg.length; i++) {
+        const s = seg[i];
+        const w = scale(map(...s.raw), D2R);
+        u = norm(sub(u, scale(cross(w, u), s.dt)));
+        if (s.up) { err += 1 - dot(u, s.up); n++; }
+      }
+      errs[name] = n ? err / n : Infinity;
+    }
+    const ranked = Object.entries(errs).sort((a, b) => a[1] - b[1]);
+    if (ranked[0][1] < 0.08 && ranked[1][1] > ranked[0][1] * 3 && ranked[0][0] !== this.axisMap) {
+      this.axisMap = ranked[0][0];
+      try { localStorage.setItem('sb-axismap', this.axisMap); } catch { /* egal */ }
+    }
+  }
+}

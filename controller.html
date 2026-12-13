@@ -70,12 +70,24 @@
       </div>
     </div>
 
+    <div class="card pp-card only-pp hidden">
+      <div class="practice-head"><span class="eyebrow">Tischtennis · Schlaghand</span></div>
+      <p class="note strong" id="handAsk">Mit welcher Hand spielst du?</p>
+      <div class="seg hand-seg" data-hand-group>
+        <button data-hand="R">Rechtshänder</button>
+        <button data-hand="L">Linkshänder</button>
+      </div>
+      <p class="note">Handy wie einen Schläger halten. Kommt der Ball auf deine Vorhand-Seite, schwingst du quer vor den Körper (<b>Vorhand</b>). Auf der anderen Seite schlägst du mit dem Handrücken voran (<b>Rückhand</b>). Fester schwingen = schnellerer Ball, fest auf einen hohen Ball = <b>Schmetterball</b>. Kein Knopf nötig.</p>
+      <div class="eyebrow">Probeschlag</div>
+      <div id="ppPractice" class="readout">Schwing einmal Vorhand und einmal Rückhand</div>
+    </div>
+
     <div class="block">
       <div class="eyebrow">Spieler</div>
       <ul id="lobbyList" class="plist"></ul>
     </div>
 
-    <div class="block sensbox">
+    <div class="block sensbox only-bowling">
       <div class="eyebrow">Empfindlichkeit</div>
       <div class="seg" data-sens-group>
         <button data-sens="low">Unempfindlich</button>
@@ -85,7 +97,7 @@
       <p class="note" data-sens-note></p>
     </div>
 
-    <div class="card practice">
+    <div class="card practice only-bowling">
       <div class="practice-head"><span class="eyebrow">Probeschwung</span></div>
       <p class="note">Zum Bildschirm zeigen, Knopf halten, ausholen und gerade nach vorne schwingen. Beim Loslassen den Unterarm drehen wie einen Türknauf = Drall.</p>
       <div id="practiceOut" class="readout">Noch kein Schwung</div>
@@ -106,6 +118,13 @@
       <div class="row"><span>Richtung</span>
         <button class="rep icon-btn" data-kind="angle" data-dir="-1" aria-label="Nach links drehen"><i data-icon="ccw"></i></button>
         <button class="rep icon-btn" data-kind="angle" data-dir="1" aria-label="Nach rechts drehen"><i data-icon="cw"></i></button>
+      </div>
+    </div>
+    <div id="ppPlay" class="card pp-play hidden">
+      <div id="ppOut" class="pp-out">Schwing das Handy wie einen Schläger</div>
+      <div id="ppButtons" class="pp-buttons hidden">
+        <button class="btn btn-secondary btn-lg" data-pp="bh">Rückhand</button>
+        <button class="btn btn-primary btn-lg" data-pp="fh">Vorhand</button>
       </div>
     </div>
     <div id="feedback" class="readout">Bereit</div>
@@ -142,6 +161,14 @@
     </div>
     <p class="note" data-sens-note></p>
   </div>
+  <div class="block">
+    <div class="eyebrow">Tischtennis · Schlaghand</div>
+    <div class="seg hand-seg" data-hand-group>
+      <button data-hand="R">Rechtshänder</button>
+      <button data-hand="L">Linkshänder</button>
+    </div>
+  </div>
+  <label class="switch"><span>Vorhand und Rückhand vertauscht erkannt</span><input type="checkbox" id="optPpSwap"><i></i></label>
   <label class="switch"><span>Drall-Richtung umkehren</span><input type="checkbox" id="optInvert"><i></i></label>
   <label class="switch"><span>Wisch-Steuerung statt Bewegung</span><input type="checkbox" id="optSwipe"><i></i></label>
   <p class="note" id="sensorInfo"></p>

@@ -33,3 +33,16 @@ dialog::backdrop { background: rgba(14, 60, 110, 0.35); }
 .ab { flex: 1; min-width: 0; }
 .abtn { width: 100%; padding-right: 10px; }
 .abtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Tischtennis ---------- */
+.pp-card .note.strong { font-weight: 600; color: var(--text); margin: 2px 0 8px; }
+.pp-card .note.strong.warn { color: #d9480f; }
+.hand-seg { margin-bottom: 10px; }
+.pp-card .readout { margin-top: 6px; }
+.pp-play { text-align: center; }
+.pp-out { font-size: 19px; line-height: 1.4; padding: 18px 10px; border-radius: 16px; background: #f1f7fd; }
+.pp-out.good { background: #e6f8ef; color: #0f7a52; }
+.pp-out.bad { background: #fff0e6; color: #c2410c; }
+.pp-out.top { background: linear-gradient(135deg, #fff1b8, #ffd166); color: #7a4b00; font-weight: 700; }
+.pp-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.pp-buttons .btn { min-height: 110px; font-size: 20px; }

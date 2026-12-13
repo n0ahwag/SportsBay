@@ -69,7 +69,7 @@
       <div class="key-hints" id="keyHints"><span><b class="key">A</b>Auswählen</span><span><b class="key b">B</b>Zurück</span></div>
       <span class="spacer"></span>
       <button class="pill-btn ghost" data-privacy>Datenschutz</button>
-      <span class="pill-btn ghost static">SportsBay v1.3</span>
+      <span class="pill-btn ghost static">SportsBay v1.4</span>
     </footer>
   </div>
 </section>
@@ -80,7 +80,7 @@
     <header class="lobby-head">
       <div class="head-left">
         <button class="back-btn" data-home><i data-icon="left"></i>Zurück</button>
-        <div class="head-title"><span class="eyebrow">Lokal spielen</span><h1>Spieler verbinden</h1></div>
+        <div class="head-title"><span class="eyebrow">Lokal spielen · <span id="lobbyTitle">Bowling</span></span><h1>Spieler verbinden</h1></div>
       </div>
       <button class="account-chip" data-account></button>
     </header>
@@ -106,12 +106,23 @@
         <div class="panel-head"><h2>Spiel wählen</h2></div>
         <div class="game-tiles sm" data-game-pick>
             <button class="game-tile on" data-game="bowling"><span class="tile-art"><i data-art="bowling"></i></span><b>Bowling</b></button>
-            <button class="game-tile soon" data-soon><span class="tile-art pink"><i data-art="pingpong"></i></span><b>Tischtennis</b><span class="soon-tag">Bald</span></button>
+            <button class="game-tile" data-game="pingpong"><span class="tile-art pink"><i data-art="pingpong"></i></span><b>Tischtennis</b><span class="soon-tag new">Neu</span></button>
             <button class="game-tile soon" data-soon><span class="tile-art green"><i data-art="frisbee"></i></span><b>Frisbee</b><span class="soon-tag">Bald</span></button>
           </div>
+        <div id="ppOptions" class="pp-options hidden">
+          <div class="setting">
+            <div><div class="setting-name">Computer-Gegner</div><div class="setting-desc">Wenn du allein spielst</div></div>
+            <div class="seg" id="ppCpuSeg"><button data-v="easy">Leicht</button><button data-v="mid">Mittel</button><button data-v="hard">Schwer</button></div>
+          </div>
+          <div class="setting">
+            <div><div class="setting-name">Spiel bis</div><div class="setting-desc">Mit 2 Punkten Vorsprung</div></div>
+            <div class="seg" id="ppPointsSeg"><button data-v="5">5</button><button data-v="11">11</button><button data-v="21">21</button></div>
+          </div>
+        </div>
         <div class="panel-head mt"><h2>Spieler</h2><span id="playerCount" class="count">0 / 4</span></div>
         <ul id="slots" class="slots"></ul>
-        <div class="setting">
+        <p id="ppNote" class="pp-note"></p>
+        <div class="setting" id="bowlOptions">
           <div>
             <div class="setting-name">Empfindlichkeit ohne Handy</div>
             <div class="setting-desc">Wie stark schiefe Würfe per Maus oder Finger abweichen</div>
@@ -149,7 +160,7 @@
           <span class="field-label">Spiel</span>
           <div class="game-tiles sm" data-game-pick>
             <button class="game-tile on" data-game="bowling"><span class="tile-art"><i data-art="bowling"></i></span><b>Bowling</b></button>
-            <button class="game-tile soon" data-soon><span class="tile-art pink"><i data-art="pingpong"></i></span><b>Tischtennis</b><span class="soon-tag">Bald</span></button>
+            <button class="game-tile soon" data-soon="online"><span class="tile-art pink"><i data-art="pingpong"></i></span><b>Tischtennis</b><span class="soon-tag">Nur lokal</span></button>
             <button class="game-tile soon" data-soon><span class="tile-art green"><i data-art="frisbee"></i></span><b>Frisbee</b><span class="soon-tag">Bald</span></button>
           </div>
         </div>
@@ -305,7 +316,7 @@
     </div>
     <label class="check hidden" id="photoRow"><input type="checkbox" id="usePhoto"><span>Google-Profilbild anzeigen</span></label>
     <div class="field">
-      <span class="field-label">Statistik Bowling</span>
+      <span class="field-label">Statistik</span>
       <div class="stat-grid" id="statsGrid"></div>
     </div>
     <div id="googleBox">

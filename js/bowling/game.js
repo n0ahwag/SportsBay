@@ -49,6 +49,14 @@ export class BowlingGame {
   }
 
   get cur() { return this.players[this.turn]; }
+  get kind() { return 'bowling'; }
+
+  /** Nur das aktive Spiel zeichnet (das andere Spiel hat eine eigene Zeichenfläche). */
+  setActive(on) {
+    this.active = on;
+    this.view.renderer.domElement.style.display = on ? '' : 'none';
+    if (on) this.view.resize();
+  }
   /** Wirft gerade jemand an einem anderen Bildschirm? */
   get isRemote() { return !!this.cur && this.cur.local === false; }
 
@@ -294,6 +302,7 @@ export class BowlingGame {
   // ---------- Ablauf ----------
 
   loop(t) {
+    if (this.active === false) { this.last = t; requestAnimationFrame(this.loop); return; }
     const dt = Math.min(0.05, (t - (this.last || t)) / 1000);
     this.last = t;
     this.lastDt = dt;

@@ -289,3 +289,27 @@ body:not(.has-remote) .key-hints { display: none; }
 .qd.bonus { background: #fff1d6; color: #a85a00; }
 
 @media (max-height: 780px) { .pg-stats { display: none; } .progress-card { gap: 10px; } }
+
+/* ---------- Tischtennis ---------- */
+.soon-tag.new { background: #2bc48a; color: #fff; box-shadow: 0 3px 0 #17986a; }
+.pp-options { margin-top: 10px; display: grid; gap: 8px; }
+.pp-note { margin: 8px 2px 0; font-size: 14px; color: var(--muted); min-height: 1em; }
+.pp-note:empty { display: none; }
+.pp-note.warn { color: #d9480f; font-weight: 600; }
+.slot-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip.hand { background: #eef6ff; color: #1864ab; border: 0; font: inherit; font-size: 12.5px; font-weight: 600; }
+.chip.hand.pick { cursor: pointer; box-shadow: 0 2px 0 #c5dcf3; }
+.chip.hand.pick:hover { background: #dcecff; }
+.chip.hand.warn { background: #fff3d6; color: #a15c00; }
+.pp-board { display: grid; gap: 0; min-width: 300px; border-radius: 18px; overflow: hidden; background: rgba(255, 255, 255, 0.94); border: 2px solid #fff; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.25); }
+.pp-row { display: flex; align-items: center; gap: 10px; padding: 8px 14px; font-weight: 600; font-size: 17px; }
+.pp-row + .pp-row { border-top: 2px solid #e2eef9; }
+.pp-row .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.pp-row .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+.pp-row .pp-hand { font-size: 11.5px; color: var(--muted); font-weight: 600; background: #eef6ff; border-radius: 999px; padding: 2px 8px; }
+.pp-row b { font-family: var(--display); font-size: 30px; line-height: 1; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.pp-row .srv-ball { width: 13px; height: 13px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffd8a8, #ff8c1a); visibility: hidden; flex: none; }
+.pp-row.srv .srv-ball { visibility: visible; }
+.pp-row.srv { background: rgba(26, 143, 227, 0.08); }
+.pp-foot { font-size: 12px; color: var(--muted); padding: 4px 14px 6px; background: #eaf3fb; text-align: center; font-weight: 600; }
+.stat-grid .stat-title { grid-column: 1 / -1; font-family: var(--display); font-weight: 600; font-size: 14px; color: var(--muted); margin-top: 4px; }

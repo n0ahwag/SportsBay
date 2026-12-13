@@ -4,6 +4,7 @@ import { HostNet, peerParamsSuffix } from './net.js';
 import { Sound } from './sound.js';
 import { PointerSwing } from './motion.js';
 import { BowlingGame } from './bowling/game.js';
+import { PongGame, CPU_LEVELS } from './pingpong/game.js';
 import { icon, hydrateIcons, hydrateArt, PIN_MARK, GOOGLE_MARK } from './icons.js';
 import { MenuNav } from './nav.js';
 import { loadFirebase, profile, onProfile, setGuestName, signInWithGoogle, signOutGoogle, authErrorText } from './online/fb.js';
@@ -32,7 +33,7 @@ let nextId = 1;
 let meId = null; // Spieler an diesem Bildschirm, dem das Profil gehört (bekommt XP, Kugel, Wertung)
 let gameSeq = 0;
 
-const game = new BowlingGame({
+const gameOpts = () => ({
   container: $('#view'),
   hud: { root: $('#hud'), scoreboard: $('#scoreboard'), turn: $('#turn'), hint: $('#hint'), big: $('#big'), info: $('#info') },
   sound,
@@ -45,6 +46,24 @@ const game = new BowlingGame({
     if (p?.clientId) net.send(p.clientId, { t: 'buzz', kind });
   },
 });
+const bowling = new BowlingGame(gameOpts());
+let pong = null; // Tischtennis wird erst beim ersten Spiel erzeugt
+let game = bowling;
+const SPORTS = { bowling: 'Bowling', pingpong: 'Tischtennis' };
+let sport = SPORTS[localStorage.getItem('sb-sport')] ? localStorage.getItem('sb-sport') : 'bowling';
+let ppCpu = CPU_LEVELS[localStorage.getItem('sb-pp-cpu')] ? localStorage.getItem('sb-pp-cpu') : 'mid';
+let ppPoints = [5, 11, 21].includes(Number(localStorage.getItem('sb-pp-points'))) ? Number(localStorage.getItem('sb-pp-points')) : 11;
+
+/** Aktives Spiel umschalten (jedes Spiel hat seine eigene 3D-Szene) */
+function useGame(kind) {
+  const next = kind === 'pingpong' ? (pong ??= new PongGame(gameOpts())) : bowling;
+  if (next === game) return game;
+  game.stop?.();
+  game = next;
+  bowling.setActive(game === bowling);
+  pong?.setActive(game === pong);
+  return game;
+}
 
 /** Spieler-ID im Spiel: online mit Bildschirm-Kennung davor, damit sie überall eindeutig ist. */
 function gid(p) { return online ? `${online.sid}~${p.id}` : p.id; }
@@ -110,12 +129,15 @@ const net = new HostNet({
   onJoin: (clientId, hello) => {
     let p = players.find((q) => q.clientId === clientId);
     const name = cleanName(hello.name);
+    const hand = hello.hand === 'L' || hello.hand === 'R' ? hello.hand : null;
     if (p) {
+      if (hand) p.hand = hand;
       p.connected = true;
       if (name) p.name = name;
       game.updatePlayer(gid(p), { name: p.name });
     } else if (mode !== 'game' && players.length < seatLimit()) {
       p = addPlayer(name, clientId);
+      if (hand) p.hand = hand;
       sound.jingle('join');
     }
     playersChanged();
@@ -228,6 +250,15 @@ function handleMessage(clientId, msg) {
     case 'rename':
       if (me) { me.name = cleanName(msg.name) || me.name; game.updatePlayer(gid(me), { name: me.name }); playersChanged(); }
       return;
+    case 'hand':
+      if (me && (msg.hand === 'R' || msg.hand === 'L')) { me.hand = msg.hand; playersChanged(); }
+      return;
+    case 'pp':
+      if (me && mode === 'game' && game === pong) {
+        const r = pong.stroke(gid(me), { stroke: msg.stroke, power: Number(msg.power) || 0, lat: Math.min(0.2, Math.max(0, Number(msg.lat) || 0)) + 0.03 });
+        if (r) net.send(clientId, { t: 'pphit', ...r });
+      }
+      return;
     case 'nav':
       if (mode !== 'game' && ['up', 'down', 'left', 'right', 'ok', 'back'].includes(msg.k)) nav.handle(msg.k);
       return;
@@ -264,7 +295,8 @@ function broadcast() {
     return {
       t: 'state',
       mode,
-      you: me ? { id: gid(me), name: me.name, color: me.color } : null,
+      you: me ? { id: gid(me), name: me.name, color: me.color, hand: me.hand || null } : null,
+      sport: online ? 'bowling' : sport,
       canControl: !!controllingPlayer(clientId) && game.phase === 'aim',
       canStart: canManage() && (view === 'local' || view === 'room' || mode !== 'lobby'),
       online: online ? { name: online.meta?.name || '', host: online.isHost } : null,
@@ -292,8 +324,12 @@ function slotsHtml(limit) {
     const me = p.id === meId
       ? `<span class="tag me" title="Bekommt die XP deines Profils">${icon('star')}Dein Profil</span>`
       : players.length > 1 && mode !== 'game' ? `<button class="tag me-pick" data-me="${p.id}" title="Diesem Spieler dein Profil zuordnen">${icon('star')}Das bin ich</button>` : '';
+    const showHand = sport === 'pingpong' && !online;
+    const hand = !showHand ? '' : p.clientId
+      ? `<span class="chip hand ${p.hand ? '' : 'warn'}">${p.hand ? (p.hand === 'L' ? 'Linkshänder' : 'Rechtshänder') : 'Hand am Handy wählen'}</span>`
+      : `<button class="chip hand pick" data-hand="${p.id}" title="Schlaghand wechseln">${(p.hand || 'R') === 'L' ? 'Linkshänder' : 'Rechtshänder'}</button>`;
     out.push(`<li class="slot"><span class="avatar" style="--c:${p.color}">${esc(initial(p.name))}</span>
-      <div class="slot-main"><span class="nm">${esc(p.name)}${me}</span>${st}</div>
+      <div class="slot-main"><span class="nm">${esc(p.name)}${me}</span><span class="slot-chips">${st}${hand}</span></div>
       ${mode !== 'game' ? `<button class="icon-btn rm" data-rm="${p.id}" title="Entfernen">${icon('close')}</button>` : ''}</li>`);
   }
   return out.join('');
@@ -306,9 +342,16 @@ function renderHomePlayers() {
 
 function renderLobby() {
   renderHomePlayers();
-  $('#slots').innerHTML = slotsHtml(MAX_LOCAL);
-  $('#playerCount').textContent = `${players.length} / ${MAX_LOCAL}`;
-  $('#startBtn').disabled = players.length === 0;
+  const lim = sport === 'pingpong' ? 2 : MAX_LOCAL;
+  $('#slots').innerHTML = slotsHtml(lim);
+  $('#playerCount').textContent = `${players.length} / ${lim}`;
+  const tooMany = sport === 'pingpong' && players.length > 2;
+  $('#startBtn').disabled = players.length === 0 || tooMany;
+  $('#ppNote').textContent = sport !== 'pingpong' ? ''
+    : tooMany ? 'Tischtennis ist für 1 oder 2 Spieler – bitte Spieler entfernen.'
+      : players.length === 2 ? 'Zwei Spieler: Spieler 1 steht vorne, Spieler 2 hinten am Tisch.'
+        : 'Allein? Dann spielst du gegen den Computer.';
+  $('#ppNote').classList.toggle('warn', tooMany);
   for (const b of $$('.guest-btn')) b.disabled = players.length >= seatLimit();
 }
 
@@ -316,6 +359,12 @@ for (const list of ['#slots', '#mySlots']) {
   $(list).addEventListener('click', (e) => {
     const meBtn = e.target.closest('[data-me]')?.dataset.me;
     if (meBtn) { meId = meBtn; playersChanged(); return; }
+    const handBtn = e.target.closest('[data-hand]')?.dataset.hand;
+    if (handBtn) {
+      const p = players.find((q) => q.id === handBtn);
+      if (p) { p.hand = (p.hand || 'R') === 'R' ? 'L' : 'R'; playersChanged(); }
+      return;
+    }
     const id = e.target.closest('[data-rm]')?.dataset.rm;
     if (!id) return;
     const p = players.find((q) => q.id === id);
@@ -350,10 +399,16 @@ function startGame() {
     return; // Start kommt für alle über Firebase (startOnlineGame)
   }
   if (players.length === 0) return;
+  if (sport === 'pingpong' && players.length > 2) { toast('Tischtennis ist für 1 oder 2 Spieler. Bitte Spieler entfernen.'); return; }
   mode = 'game';
   hideOverlays();
   gameSeq++;
-  game.start(players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !p.clientId, ball: p.id === meId ? myBall() : 'classic' })), { frames: 10 });
+  useGame(sport);
+  if (sport === 'pingpong') {
+    pong.start(players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !p.clientId || !p.connected, hand: p.hand || 'R' })), { cpu: ppCpu, points: ppPoints });
+  } else {
+    game.start(players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !p.clientId, ball: p.id === meId ? myBall() : 'classic' })), { frames: 10 });
+  }
   renderLobby();
   broadcast();
 }
@@ -376,6 +431,7 @@ function startOnlineGame(g) {
   }
   mode = 'game';
   hideOverlays();
+  useGame('bowling');
   game.start(list, {
     frames: g.frames,
     sync: {
@@ -390,7 +446,8 @@ function startOnlineGame(g) {
 function showResults() {
   mode = 'over';
   const r = game.ranking;
-  $('#winnerLine').textContent = r.length > 1 ? `${r[0].name} gewinnt!` : `${r[0].total} Punkte`;
+  $('#winnerLine').textContent = game.kind === 'pingpong' ? `${r[0].name} gewinnt ${r[0].total} : ${r[1].total}!`
+    : r.length > 1 ? `${r[0].name} gewinnt!` : `${r[0].total} Punkte`;
   $('#ranking').innerHTML = r.map((p, i) =>
     `<li class="${p.gone ? 'gone' : ''}"><span class="pos">${i + 1}</span><span class="avatar sm" style="--c:${p.color}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}${p.gone ? ' <small>(ausgestiegen)</small>' : ''}</span><span class="pts">${p.total}</span></li>`).join('');
   updateResultActions();
@@ -419,6 +476,23 @@ async function recordResult() {
   const mine = ranking.find((p) => p.id === id);
   const active = ranking.filter((p) => !p.gone || p.id === id);
   const place = 1 + active.filter((p) => p.total > mine.total).length;
+  if (game.kind === 'pingpong') {
+    card.innerHTML = '<div class="xp-saving"><span class="spinner sm"></span>XP werden gutgeschrieben …</div>';
+    card.classList.remove('hidden');
+    try {
+      const before = userData();
+      const res = await recordGame({
+        game: 'pingpong', score: mine.total, place, players: active.length, smashes: gp.smashes, winners: gp.winners,
+        against: ranking.find((p) => p.id !== id)?.total ?? 0, cpu: ranking.some((p) => p.cpu) ? ppCpu : null,
+        strikes: 0, spares: 0, doubles: 0, online: false, ranked: false,
+      });
+      renderXpCard(res, before);
+    } catch (e) {
+      console.warn('recordGame', e);
+      card.innerHTML = `<div class="xp-saving warn">XP konnten nicht gespeichert werden${navigator.onLine ? '' : ' (offline)'}.</div>`;
+    }
+    return;
+  }
   const { strikes, spares } = countMarks(gp.rolls, game.frames);
   const ranked = isRanked();
   const info = online?.game?.players || {};
@@ -893,7 +967,10 @@ function renderStats(u) {
   const st = u?.stats?.bowling || {};
   const avg = st.full ? Math.round(st.total / st.full) : '–';
   const cells = [['Spiele', st.games || 0], ['Siege', st.wins || 0], ['Bestes Spiel', st.best || '–'], ['Schnitt', avg], ['Strikes', st.strikes || 0], ['Spares', st.spares || 0]];
-  $('#statsGrid').innerHTML = cells.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
+  const pp = u?.stats?.pingpong || {};
+  const ppCells = [['Spiele', pp.games || 0], ['Siege', pp.wins || 0], ['Punkte', pp.points || 0], ['Schmetterbälle', pp.smashes || 0], ['Gewinnschläge', pp.winners || 0], ['Siege gegen CPU (Schwer)', pp.hardWins || 0]];
+  const cell = ([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`;
+  $('#statsGrid').innerHTML = `<div class="stat-title">Bowling</div>${cells.map(cell).join('')}<div class="stat-title">Tischtennis</div>${ppCells.map(cell).join('')}`;
 }
 
 function renderRewards(u) {
@@ -1047,21 +1124,49 @@ const pointer = new PointerSwing();
 const viewEl = $('#view');
 
 function updateLocalControls() {
-  viewEl.classList.toggle('local', !!controllingPlayer('local') && game.phase === 'aim');
+  viewEl.classList.toggle('local', (!!controllingPlayer('local') && game.phase === 'aim') || (game === pong && mode === 'game' && !!pong.localTarget()));
 }
 
+// Tischtennis ohne Handy: seitlich wischen (Richtung = Vorhand/Rückhand, Tempo = Kraft) oder Tasten
+const ppSwipe = { pts: [] };
+function ppStroke(p, dirWorld, power) {
+  // Vorhand zieht von der Vorhand-Seite quer vor den Körper, also in Richtung -fhSign
+  const stroke = Math.sign(dirWorld) === -pong.fhSign(p) ? 'fh' : 'bh';
+  pong.stroke(p.id, { stroke, power });
+}
 viewEl.addEventListener('pointerdown', (e) => {
+  if (game === pong && mode === 'game') {
+    if (!pong.localTarget()) return;
+    viewEl.setPointerCapture(e.pointerId);
+    ppSwipe.pts = [{ x: e.clientX, t: performance.now() }];
+    ppSwipe.active = true;
+    return;
+  }
   if (!controllingPlayer('local') || game.phase !== 'aim') return;
   viewEl.setPointerCapture(e.pointerId);
   pointer.begin(e.clientX, e.clientY);
   game.swingStart();
 });
 viewEl.addEventListener('pointermove', (e) => {
+  if (ppSwipe.active) {
+    const now = performance.now();
+    ppSwipe.pts.push({ x: e.clientX, t: now });
+    ppSwipe.pts = ppSwipe.pts.filter((q) => now - q.t < 140);
+    const a = ppSwipe.pts[0], b = ppSwipe.pts[ppSwipe.pts.length - 1];
+    const v = (b.x - a.x) / viewEl.clientWidth / Math.max(0.016, (b.t - a.t) / 1000); // Bildbreiten pro Sekunde
+    const p = pong.localTarget();
+    if (p && Math.abs(v) > 0.9 && b.t - a.t > 20) {
+      ppSwipe.active = false;
+      ppStroke(p, Math.sign(v), Math.min(1, Math.max(0.1, (Math.abs(v) - 0.9) / 3.2 + 0.1)));
+    }
+    return;
+  }
   if (!pointer.active) return;
   pointer.move(e.clientX, e.clientY, performance.now(), viewEl.clientHeight * 0.25);
   game.arm(pointer.armAngle);
 });
 const endPointer = () => {
+  ppSwipe.active = false;
   if (!pointer.active) return;
   const r = pointer.end(performance.now(), viewEl.clientHeight * 0.25);
   if (r.ok) game.throwBall({ ...r, sens: localSens }); else game.swingCancel(r.reason);
@@ -1073,6 +1178,13 @@ const held = new Set();
 window.addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, dialog')) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (game === pong && mode === 'game' && !e.repeat && ['f', 'd', 'j', 'k'].includes(k)) {
+    // F/D: erster Spieler ohne Handy, J/K: zweiter
+    const target = pong.players.filter((q) => q.guest)[k === 'f' || k === 'd' ? 0 : 1];
+    if (target) pong.stroke(target.id, { stroke: k === 'f' || k === 'j' ? 'fh' : 'bh', power: e.shiftKey ? 0.95 : 0.6 });
+    e.preventDefault();
+    return;
+  }
   if (['ArrowLeft', 'ArrowRight', 'a', 'd'].includes(k)) { held.add(k); e.preventDefault(); }
 });
 window.addEventListener('keyup', (e) => held.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
@@ -1100,7 +1212,29 @@ $('#optFs').addEventListener('click', () => {
   else document.documentElement.requestFullscreen?.();
 });
 // Spielauswahl in lokaler Lobby und beim Erstellen einer Online-Lobby (bisher gibt es nur Bowling)
-for (const t of document.querySelectorAll('[data-soon]')) t.addEventListener('click', () => toast('Dieses Spiel kommt bald. Es wird mit Level 12 freigeschaltet.'));
+for (const t of document.querySelectorAll('[data-soon]')) {
+  t.addEventListener('click', () => toast(t.dataset.soon === 'online'
+    ? 'Tischtennis online kommt bald. Lokal kannst du es schon spielen: „Lokal spielen“ wählen.'
+    : 'Dieses Spiel kommt bald. Es wird mit Level 12 freigeschaltet.'));
+}
+function renderSport() {
+  for (const b of $$('#lobby [data-game]')) b.classList.toggle('on', b.dataset.game === sport);
+  $('#ppOptions').classList.toggle('hidden', sport !== 'pingpong');
+  $('#bowlOptions').classList.toggle('hidden', sport !== 'bowling');
+  $('#lobbyTitle').textContent = SPORTS[sport];
+  renderLobby();
+  broadcast();
+}
+for (const b of $$('#lobby [data-game]')) {
+  b.addEventListener('click', () => {
+    sport = b.dataset.game;
+    localStorage.setItem('sb-sport', sport);
+    renderSport();
+  });
+}
+segBind('#ppCpuSeg', () => ppCpu, (v) => { ppCpu = v; localStorage.setItem('sb-pp-cpu', v); });
+segBind('#ppPointsSeg', () => ppPoints, (v) => { ppPoints = Number(v); localStorage.setItem('sb-pp-points', v); });
+renderSport();
 $('#progressCard').addEventListener('click', () => openProfile());
 renderProgress();
 setInterval(() => { if (view === 'home' && mode === 'lobby' && !document.hidden) renderProgress(); }, 60000);
@@ -1129,4 +1263,4 @@ if (localStorage.getItem('sb-google') === '1' || localStorage.getItem('sb-has-pr
 })();
 
 // Testzugang für automatisierte Prüfungen
-window.__sb = { game, players: () => players, uid: () => userData()?.uid, user: () => userData(), startGame, online: () => online, addGuest: () => $$('.guest-btn')[0].click(), show };
+window.__sb = { get game() { return game; }, get pong() { return pong; }, setSport: (v) => { sport = v; renderSport(); }, players: () => players, uid: () => userData()?.uid, user: () => userData(), startGame, online: () => online, addGuest: () => $$('.guest-btn')[0].click(), show };

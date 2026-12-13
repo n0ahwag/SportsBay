@@ -126,4 +126,37 @@ export class Sound {
       o.stop(t + step * 2);
     });
   }
+
+  /** Tischtennis: kind 'paddle' | 'table' | 'net' | 'floor' */
+  pong(kind, strength = 0.6) {
+    if (!this.ready) return;
+    const now = this.ctx.currentTime;
+    const s = Math.max(0.05, Math.min(1, strength));
+    const f = { paddle: 1150 + s * 500, table: 1650, net: 380, floor: 900 }[kind] || 1200;
+    const o = this.ctx.createOscillator();
+    o.type = kind === 'net' ? 'triangle' : 'sine';
+    o.frequency.setValueAtTime(f, now);
+    o.frequency.exponentialRampToValueAtTime(f * 0.55, now + 0.05);
+    const g = this.ctx.createGain();
+    const vol = (kind === 'paddle' ? 0.3 : kind === 'floor' ? 0.12 : 0.22) * (0.4 + s * 0.6);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(vol, now + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + (kind === 'net' ? 0.12 : 0.06));
+    o.connect(g).connect(this.master);
+    o.start(now);
+    o.stop(now + 0.15);
+    // kurzer Klick (Rauschen) für den „Pock“
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = kind === 'paddle' ? 2500 : 3500;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.0001, now);
+    ng.gain.exponentialRampToValueAtTime(vol * 0.8, now + 0.001);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
+    src.connect(hp).connect(ng).connect(this.master);
+    src.start(now, Math.random());
+    src.stop(now + 0.04);
+  }
 }

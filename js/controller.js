@@ -1,6 +1,6 @@
 // Handy-Controller: Sensoren auslesen, Wurf erkennen, an den Bildschirm senden.
 import { ClientNet } from './net.js';
-import { GyroSwing, PointerSwing } from './motion.js';
+import { GyroSwing, PointerSwing, PaddleSwing } from './motion.js';
 import { dirText, spinText, SENS, ballDeflection } from './format.js';
 import { icon, hydrateIcons, PIN_MARK } from './icons.js';
 
@@ -26,6 +26,10 @@ if (!clientId) { clientId = 'c' + Math.random().toString(36).slice(2, 10); local
 const gyro = new GyroSwing();
 const swipe = new PointerSwing();
 gyro.invertSpin = localStorage.getItem('sb-invert') === '1';
+const paddle = new PaddleSwing();
+paddle.hand = localStorage.getItem('sb-hand') === 'L' ? 'L' : 'R';
+paddle.swap = localStorage.getItem('sb-pp-swap') === '1';
+let hand = localStorage.getItem('sb-hand') || null; // null = noch nicht gewählt
 let hasGyro = false;
 let forceSwipe = localStorage.getItem('sb-swipe') === '1';
 let sens = SENS[localStorage.getItem('sb-sens')] ? localStorage.getItem('sb-sens') : 'mid';
@@ -66,8 +70,8 @@ async function enableSensors() {
   });
 }
 
-window.addEventListener('devicemotion', (e) => gyro.feed(e.rotationRate, performance.now()));
-window.addEventListener('deviceorientation', (e) => gyro.setOrientation(e.beta, e.gamma));
+window.addEventListener('devicemotion', (e) => { const t = performance.now(); gyro.feed(e.rotationRate, t); paddle.feed(e.rotationRate, t); });
+window.addEventListener('deviceorientation', (e) => { gyro.setOrientation(e.beta, e.gamma); paddle.setOrientation(e.beta, e.gamma); });
 
 async function keepAwake() {
   try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* egal */ }
@@ -93,7 +97,7 @@ $('#joinBtn').addEventListener('click', async () => {
   updateSensorInfo();
   net = new ClientNet({
     room, clientId,
-    hello: () => ({ name: localStorage.getItem('sb-name') || '' }),
+    hello: () => ({ name: localStorage.getItem('sb-name') || '', hand: hand || '' }),
     onStatus: (s, err) => {
       const labels = { signal: 'Verbinde …', connecting: 'Verbinde …', open: 'Verbunden', closed: 'Getrennt', notfound: 'Nicht gefunden', timeout: 'Verbinde …', error: 'Fehler' };
       $('#conn').innerHTML = `<span class="dot"></span>${labels[s] || s}`;
@@ -128,6 +132,7 @@ const BUZZ = { turn: [70, 60, 70], release: [25], hit: [90], strike: [120, 60, 1
 function onMessage(msg) {
   if (msg.t === 'state') { state = msg; $('#joinErr').textContent = ''; render(); return; }
   if (msg.t === 'buzz') { navigator.vibrate?.(BUZZ[msg.kind] || 30); return; }
+  if (msg.t === 'pphit') { ppFeedback(msg); return; }
   if (msg.t === 'thrown') {
     $('#feedback').innerHTML = `<b>${msg.kmh} km/h</b> · ${dirHtml(msg.dir)}<br>${spinText(msg.spin)}`;
   }
@@ -140,6 +145,11 @@ function show(id) {
 function render() {
   const s = state;
   if (!s) return;
+  const pp = s.sport === 'pingpong' || s.game?.kind === 'pingpong';
+  for (const el of document.querySelectorAll('.only-pp')) el.classList.toggle('hidden', !pp);
+  for (const el of document.querySelectorAll('.only-bowling')) el.classList.toggle('hidden', pp);
+  paddle.enabled = pp && hasGyro && !forceSwipe && !!s.you && s.mode !== 'over';
+  renderHand();
   $('#remote').classList.toggle('hidden', !(s.you && s.mode !== 'game'));
   if (!s.you) {
     show('sPlay');
@@ -165,7 +175,7 @@ function render() {
     $('#startNote').textContent = s.online
       ? `Online-Lobby „${s.online.name}“: Der Gastgeber startet das Spiel.`
       : 'Am Bildschirm „Lokal spielen“ wählen, dann kannst du hier starten.';
-    setThrowZone(true, 'practice');
+    setThrowZone(!pp, 'practice');
     return;
   }
   if (s.mode === 'over') {
@@ -184,6 +194,9 @@ function render() {
   // Spiel
   show('sPlay');
   const g = s.game;
+  $('#ppPlay').classList.toggle('hidden', g.kind !== 'pingpong');
+  if (g.kind === 'pingpong') { renderPong(s, g); return; }
+  $('#feedback').classList.remove('hidden');
   const mine = g.turn && g.turn.playerId === s.you.id;
   const banner = $('#turnBanner');
   if (s.canControl) {
@@ -202,6 +215,101 @@ function render() {
   $('#scoresMini').innerHTML = g.players.map((p) =>
     `<li class="${g.turn && p.id === g.turn.playerId ? 'cur' : ''}"><span class="avatar sm" style="--c:${p.color}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}</span><b>${p.total}</b></li>`).join('');
 }
+
+// ---------- Tischtennis ----------
+
+const STROKE = { fh: 'Vorhand', bh: 'Rückhand' };
+const TYPE = { smash: 'Schmetterball!', attack: 'Angriff', drive: 'Konter', push: 'Schupf', mishit: 'Verschlagen' };
+
+function renderPong(s, g) {
+  const banner = $('#turnBanner');
+  const inMatch = g.players.some((p) => p.id === s.you.id);
+  const score = g.players.map((p) => p.total).join(' : ');
+  if (!inMatch) {
+    banner.innerHTML = `<span class="eyebrow">Tischtennis · ${score}</span><div class="title">Du schaust zu</div>`;
+    banner.className = 'banner';
+  } else if (g.phase === 'serve' && g.server?.id === s.you.id) {
+    banner.innerHTML = `<span class="eyebrow">Tischtennis · ${score}</span><div class="title">Dein Aufschlag – schwingen!</div>`;
+    banner.className = 'banner go';
+  } else if (g.waiting === s.you.id) {
+    banner.innerHTML = `<span class="eyebrow">Tischtennis · ${score}</span><div class="title">Ball kommt – schlagen!</div>`;
+    banner.className = 'banner go';
+  } else {
+    banner.innerHTML = `<span class="eyebrow">Tischtennis · bis ${g.target}</span><div class="title">${esc(g.lastText && g.phase === 'point' ? g.lastText : score)}</div>`;
+    banner.className = 'banner';
+  }
+  $('#aim').classList.add('hidden');
+  setThrowZone(false);
+  $('#ppButtons').classList.toggle('hidden', !(inMatch && (!hasGyro || forceSwipe)));
+  const order = paddle.hand === 'L' ? ['fh', 'bh'] : ['bh', 'fh'];
+  const btns = $('#ppButtons').querySelectorAll('[data-pp]');
+  btns.forEach((b, i) => { b.dataset.pp = order[i]; b.textContent = STROKE[order[i]]; b.className = `btn btn-lg ${order[i] === 'fh' ? 'btn-primary' : 'btn-secondary'}`; });
+  $('#feedback').classList.add('hidden');
+  $('#scoresMini').innerHTML = g.players.map((p) =>
+    `<li class="${g.server && p.id === g.server.id ? 'cur' : ''}"><span class="avatar sm" style="--c:${p.color}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}</span><b>${p.total}</b></li>`).join('');
+}
+
+function ppFeedback(r) {
+  const out = $('#ppOut');
+  if (r.kind === 'hit') {
+    out.innerHTML = r.wrong
+      ? `<b>${STROKE[r.stroke]}</b> auf der falschen Seite – komisch getroffen!`
+      : `<b>${STROKE[r.stroke]}</b> · ${esc(r.timing)} · ${TYPE[r.type] || ''}`;
+    out.className = `pp-out ${r.wrong || r.type === 'mishit' ? 'bad' : r.type === 'smash' ? 'top' : 'good'}`;
+  } else if (r.kind === 'serve') {
+    out.textContent = 'Aufschlag!';
+    out.className = 'pp-out good';
+  } else if (r.kind === 'wait') {
+    out.textContent = 'Moment … gleich nochmal schwingen.';
+    out.className = 'pp-out';
+  } else if (r.kind === 'early') {
+    out.textContent = 'Zu früh – warte, bis der Ball aufspringt.';
+    out.className = 'pp-out';
+  } else if (r.kind === 'late') {
+    out.textContent = 'Zu spät!';
+    out.className = 'pp-out bad';
+  }
+}
+
+paddle.onStroke = (r) => {
+  const s = state;
+  if (!s) return;
+  navigator.vibrate?.(r.power > 0.7 ? 35 : 18);
+  const txt = `<b>${STROKE[r.stroke]}</b> · Kraft ${Math.round(r.power * 100)} %`;
+  if (s.mode === 'lobby') {
+    $('#ppPractice').innerHTML = `${txt}<br><span class="note">${r.power > 0.72 ? 'Fest – gut für Angriff und Schmetterball' : r.power < 0.33 ? 'Leicht – kurzer Schupf' : 'Mittel – sicherer Konter'}</span>`;
+    return;
+  }
+  if (s.mode === 'game' && s.game?.kind === 'pingpong') {
+    net?.send({ t: 'pp', stroke: r.stroke, power: Math.round(r.power * 100) / 100, lat: Math.max(0, (performance.now() - r.t) / 1000) });
+    $('#ppOut').innerHTML = txt;
+    $('#ppOut').className = 'pp-out';
+  }
+};
+
+for (const b of document.querySelectorAll('[data-pp]')) {
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    navigator.vibrate?.(20);
+    net?.send({ t: 'pp', stroke: b.dataset.pp, power: 0.6, lat: 0 });
+  });
+}
+
+function renderHand() {
+  for (const b of document.querySelectorAll('[data-hand]')) b.classList.toggle('on', b.dataset.hand === hand);
+  $('#handAsk').classList.toggle('warn', !hand);
+  $('#handAsk').textContent = hand ? `Du spielst als ${hand === 'L' ? 'Linkshänder' : 'Rechtshänder'}.` : 'Mit welcher Hand spielst du? Bitte wählen.';
+}
+for (const b of document.querySelectorAll('[data-hand]')) {
+  b.addEventListener('click', () => {
+    hand = b.dataset.hand;
+    localStorage.setItem('sb-hand', hand);
+    paddle.hand = hand;
+    net?.send({ t: 'hand', hand });
+    renderHand();
+  });
+}
+renderHand();
 
 // ---------- Wurf-Knopf ----------
 
@@ -347,6 +455,11 @@ function updateSensorInfo() {
   $('#optSwipe').disabled = !hasGyro;
 }
 $('#optInvert').checked = gyro.invertSpin;
+$('#optPpSwap').checked = paddle.swap;
+$('#optPpSwap').addEventListener('change', (e) => {
+  paddle.swap = e.target.checked;
+  localStorage.setItem('sb-pp-swap', paddle.swap ? '1' : '0');
+});
 $('#gear').addEventListener('click', () => { updateSensorInfo(); $('#settings').showModal(); });
 $('#settingsClose').addEventListener('click', () => $('#settings').close());
 $('#optInvert').addEventListener('change', (e) => {
@@ -360,4 +473,4 @@ $('#optSwipe').addEventListener('change', (e) => {
 });
 
 // Testzugang für automatisierte Prüfungen
-window.__sbc = { gyro, get state() { return state; }, setGyro: (v) => { hasGyro = v; } };
+window.__sbc = { gyro, paddle, get state() { return state; }, setGyro: (v) => { hasGyro = v; } };

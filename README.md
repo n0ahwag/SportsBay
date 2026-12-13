@@ -1,6 +1,6 @@
-# SportsBay 🎳
+# SportsBay 🎳🏓
 
-Sportspiele im Browser, bei denen das **Handy der Controller** ist. Das erste Spiel ist **Bowling**.
+Sportspiele im Browser, bei denen das **Handy der Controller** ist. Bisher gibt es **Bowling** und **Tischtennis** (Tischtennis vorerst nur lokal).
 
 - Das Spielbild läuft auf dem **Laptop/PC oder iPad** (im Browser).
 - Jedes Handy (iPhone oder Android) scannt einen QR-Code und wird zum Controller. Eine App braucht man nicht.
@@ -37,6 +37,28 @@ Falls die Kurve in die falsche Richtung geht: am Handy ⚙︎ → **Drall-Richtu
 **Handy als Fernbedienung:** Schon auf dem Startbildschirm unten auf **Handy verbinden** tippen (oder den Raumcode
 eingeben). Außerhalb des Spiels zeigt das Handy ein Steuerkreuz mit **A** (Auswählen) und **B** (Zurück); die Auswahl
 am Bildschirm ist gelb umrandet. Am Laptop gehen auch Pfeiltasten, Enter und Esc.
+
+## Tischtennis
+
+1. In **Lokal spielen** oben die Kachel **Tischtennis** wählen.
+2. Jeder Spieler wählt am Handy **Rechtshänder** oder **Linkshänder**. Das ist wichtig, weil davon abhängt, welche Seite Vorhand ist.
+   Spieler ohne Handy stellen ihre Hand am Bildschirm in der Spielerliste um.
+3. Allein spielst du gegen den Computer (Leicht, Mittel, Schwer), zu zweit gegeneinander. Gespielt wird bis 5, 11 oder 21 mit 2 Punkten Vorsprung.
+   Aufschlag wechselt alle 2 Punkte, ab 10:10 nach jedem Punkt.
+4. Spielen:
+   - Das Handy wie einen Schläger halten. **Kein Knopf nötig:** Jede schnelle Schwungbewegung ist ein Schlag.
+   - Deine Figur läuft von selbst zum Ball. Du entscheidest, **wann**, **mit welcher Seite** und **wie fest** du schlägst.
+   - Ball kommt auf deine Vorhand-Seite (Rechtshänder: rechts): **Vorhand**, also quer vor den Körper schwingen.
+     Ball kommt auf die andere Seite: **Rückhand**, mit dem Handrücken voran nach außen schwingen.
+   - Falsche Seite oder schlechtes Timing = **komisch getroffen**: Der Ball fliegt hoch (eine Chance für den Gegner) oder ins Aus.
+   - **Leicht** schwingen = kurzer Schupf, **mittel** = sicherer Konter, **fest** mit gutem Timing = **Angriff**.
+     Kommt ein hoher Ball, gibt **fest** einen **Schmetterball**, der kaum zurückkommt.
+   - **Früh** geschlagen geht der Ball diagonal, **spät** geschlagen eher gerade (longline). Wer zu früh schwingt, darf nochmal.
+   - Der Ball leuchtet auf, wenn er schlagbereit ist (grün = genau jetzt).
+5. Erkennt das Handy Vorhand und Rückhand vertauscht: ⚙︎ → **Vorhand und Rückhand vertauscht erkannt**.
+
+Ohne Handy: am Bildschirm schnell **seitlich wischen**. Die Richtung bestimmt Vorhand oder Rückhand, das Tempo die Kraft.
+Tasten: erster Spieler ohne Handy **F** = Vorhand, **D** = Rückhand; zweiter **J** = Vorhand, **K** = Rückhand; mit **Shift** fester.
 
 ## Online spielen
 
@@ -79,6 +101,7 @@ Bestenliste muss zum Profil passen, Ranked nur mit Google-Konto). Wer es darauf 
 | Schwungerkennung (Gyroskop und Wischen) | `js/motion.js` |
 | Verbindung Handy ↔ Bildschirm (WebRTC über PeerJS) | `js/net.js` |
 | Bowling: Physik, 3D-Szene, Ablauf, Zählung | `js/bowling/physics.js`, `scene.js`, `game.js`, `score.js` |
+| Tischtennis: Ballflug, 3D-Szene am Strand, Ablauf, CPU-Gegner | `js/pingpong/sim.js`, `scene.js`, `game.js` |
 | Sounds (synthetisch, keine Dateien) | `js/sound.js` |
 | Bibliotheken (lokal eingebunden) | `lib/` – three.js, cannon-es, PeerJS, qrcode-generator, Firebase (gebündelt) |
 
@@ -88,6 +111,10 @@ Bestenliste muss zum Profil passen, Ranked nur mit Google-Konto). Wer es darauf 
   Ab dem Drücken wird die Lage des Handys im Raum mitgerechnet (Gyroskop plus Schwerkraftrichtung aus `deviceorientation`).
   Der Schwung dreht um eine waagerechte Achse, daraus folgt die Schwungrichtung relativ zur Zeigerichtung beim Drücken.
   Die Drehung um die senkrechte Achse kurz vor dem Loslassen (Unterarm drehen) ergibt den Drall. Das klappt unabhängig davon, wie das Handy gehalten wird.
+- **Tischtennis-Schläge:** `PaddleSwing` in `js/motion.js` erkennt einen Schlag, sobald das Handy schneller als ca. 260 °/s dreht.
+  Die Drehung um die senkrechte Achse (Schwerkraftrichtung, während des Schlags mit dem Gyroskop mitgedreht) ergibt die Seite:
+  gegen den Uhrzeigersinn = Vorhand bei Rechtshändern, Rückhand bei Linkshändern. Die höchste Drehgeschwindigkeit ergibt die Kraft.
+  Der Bildschirm vergleicht den Zeitpunkt (mit Ausgleich für die Funkverzögerung) mit dem idealen Treffmoment.
 - **Achsen-Erkennung:** iOS und Android liefern `rotationRate` mit unterschiedlicher Achsenzuordnung. Bei jedem Schwung wird geprüft,
   welche Zuordnung zur gemessenen Schwerkraftrichtung passt. Die erkannte Zuordnung wird gespeichert und unter ⚙︎ → Sensor angezeigt.
 - **Online:** Firebase Realtime Database verwaltet Lobbys, Anwesenheit (verschwindet automatisch bei Verbindungsabbruch)

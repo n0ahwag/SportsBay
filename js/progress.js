@@ -34,7 +34,7 @@ export const UNLOCKS = [
   { level: 6, kind: 'ball', id: 'galaxy', name: 'Galaxie', desc: 'Sterne und Nebel' },
   { level: 8, kind: 'ball', id: 'ice', name: 'Eis', desc: 'Kühles Türkis mit Frost' },
   { level: 10, kind: 'ball', id: 'gold', name: 'Gold', desc: 'Glänzendes Gold' },
-  { level: 12, kind: 'game', id: 'next-game', name: 'Neues Spiel', desc: 'Das nächste Spiel, sobald es fertig ist' },
+  { level: 12, kind: 'game', id: 'next-game', name: 'Frisbee', desc: 'Das nächste Spiel, sobald es fertig ist' },
   { level: 15, kind: 'ball', id: 'neon', name: 'Neon', desc: 'Schwarz mit Leuchtlinien' },
   { level: 20, kind: 'ball', id: 'rainbow', name: 'Regenbogen', desc: 'Alle Farben auf einmal' },
   { level: 30, kind: 'ball', id: 'champion', name: 'Champion', desc: 'Schwarz-Gold für echte Profis' },
@@ -58,6 +58,13 @@ export function newUnlocks(fromLevel, toLevel) {
  */
 export function gameXp(r) {
   const parts = [];
+  if (r.game === 'pingpong') {
+    parts.push(['Spiel beendet', 40]);
+    if (r.score) parts.push([`${r.score} Punkte`, r.score * 2]);
+    if (r.smashes) parts.push([`${r.smashes} × Schmetterball`, r.smashes * 5]);
+    if (r.players > 1 && r.place === 1) parts.push([r.cpu === 'hard' ? 'Sieg gegen CPU (Schwer)' : 'Sieg', r.cpu === 'hard' ? 60 : r.cpu === 'easy' ? 25 : 40]);
+    return { total: Math.min(parts.reduce((a, p) => a + p[1], 0), 600), parts };
+  }
   const full = r.frames !== 5;
   parts.push(['Spiel beendet', full ? 50 : 25]);
   if (r.strikes) parts.push([`${r.strikes} × Strike`, r.strikes * 10]);

@@ -80,13 +80,22 @@ export async function recordGame(r) {
   const u = userData();
   const { total: gameTotal, parts } = gameXp(r);
   // Tagesaufgaben
-  const q = applyQuests(u.daily, { score: r.score, strikes: r.strikes, spares: r.spares, doubles: r.doubles || 0, won: r.players > 1 && r.place === 1, online: !!r.online });
+  const pp = r.game === 'pingpong';
+  const q = applyQuests(u.daily, { score: pp ? 0 : r.score, strikes: r.strikes || 0, spares: r.spares || 0, doubles: r.doubles || 0, won: r.players > 1 && r.place === 1, online: !!r.online });
   const total = Math.min(gameTotal + q.xp, 900);
   const before = levelInfo(u.xp).level;
   const xp = u.xp + total;
   const after = levelInfo(xp).level;
   const st = u.stats[r.game] || {};
-  const stats = {
+  const won = r.players > 1 && r.place === 1;
+  const stats = pp ? {
+    games: (st.games || 0) + 1,
+    wins: (st.wins || 0) + (won ? 1 : 0),
+    points: (st.points || 0) + r.score,
+    smashes: (st.smashes || 0) + (r.smashes || 0),
+    winners: (st.winners || 0) + (r.winners || 0),
+    hardWins: (st.hardWins || 0) + (r.cpu === 'hard' && won ? 1 : 0),
+  } : {
     games: (st.games || 0) + 1,
     wins: (st.wins || 0) + (r.players > 1 && r.place === 1 ? 1 : 0),
     best: Math.max(st.best || 0, r.frames === 10 ? r.score : 0),
