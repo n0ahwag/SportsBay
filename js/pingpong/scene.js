@@ -284,6 +284,13 @@ export class PongScene {
     foam.position.set(0, 0.01, -22.2);
     s.add(foam);
     this.foam = foam;
+    // Meer auch hinter Seite A (Blick von Spieler B)
+    const sea2 = sea.clone();
+    sea2.position.set(0, 0, 62);
+    s.add(sea2);
+    const foam2 = foam.clone();
+    foam2.position.z = 22.2;
+    s.add(foam2);
     // Insel mit Vulkan in der Ferne
     const island = new THREE.Mesh(new THREE.ConeGeometry(9, 6, 24),
       new THREE.MeshStandardMaterial({ color: '#4f9a5a', roughness: 1 }));
@@ -363,9 +370,11 @@ export class PongScene {
   }
 
   /** 'single': Kamera hinter Spieler A (der dann halb durchsichtig ist), 'duo': etwas höher für zwei Spieler */
-  setView(v) {
+  setView(v, side = 'A') {
     this.view = v;
-    const a = this.players.A;
+    this.camSide = side;
+    this.camSign = side === 'B' ? -1 : 1; // Bildschirm rechts = Welt +x (hinter A) oder -x (hinter B)
+    const a = this.players[side];
     if (!a) return;
     a.obj.traverse((m) => {
       if (!m.isMesh) return;
@@ -472,11 +481,12 @@ export class PongScene {
     }
 
     // Kamera
-    const pa = this.players.A;
+    const cs = this.camSign || 1;
+    const pa = this.players[this.camSide || 'A'];
     const fx = pa ? pa.x * 0.45 : 0;
     if (this.view === 'single') {
-      this.camPos.set(fx, 2.55, HL + 2.75);
-      this.camLook.set(fx * 0.4, T.H - 0.3, -HL * 0.4);
+      this.camPos.set(fx, 2.55, cs * (HL + 2.75));
+      this.camLook.set(fx * 0.4, T.H - 0.3, -cs * HL * 0.4);
     } else {
       this.camPos.set(0, 3.2, HL + 3.4);
       this.camLook.set(0, T.H - 0.2, -HL * 0.35);

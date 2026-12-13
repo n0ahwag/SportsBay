@@ -5,7 +5,7 @@ import { Sound } from './sound.js';
 import { PointerSwing } from './motion.js';
 import { BowlingGame } from './bowling/game.js';
 import { PongGame, CPU_LEVELS } from './pingpong/game.js';
-import { icon, hydrateIcons, hydrateArt, PIN_MARK, GOOGLE_MARK } from './icons.js';
+import { icon, artSvg, hydrateIcons, hydrateArt, PIN_MARK, GOOGLE_MARK } from './icons.js';
 import { MenuNav } from './nav.js';
 import { loadFirebase, profile, onProfile, setGuestName, signInWithGoogle, signOutGoogle, authErrorText } from './online/fb.js';
 import { OnlineSession, listPublicLobbies, normalizeCode, MAX_PER_SCREEN } from './online/session.js';
@@ -217,7 +217,7 @@ function pushLocalPlayers() {
   const ranked = !!online?.meta?.ranked;
   online?.setLocalPlayers(players.map((p) => {
     const me = p.id === meId;
-    return { id: p.id, name: p.name, phone: !!p.clientId, connected: p.connected, order: p.order, me, ball: me ? myBall() : 'classic', rating: me && ranked ? myRating() : undefined };
+    return { id: p.id, name: p.name, phone: !!p.clientId, connected: p.connected, order: p.order, me, ball: me ? myBall() : 'classic', rating: me && ranked ? myRating() : undefined, hand: p.hand || 'R' };
   }));
 }
 
@@ -230,6 +230,8 @@ function myRating(mode = 'bowling') {
   return userData()?.ranked?.[mode]?.rating ?? START_RATING;
 }
 function isRanked() { return !!online?.meta?.ranked; }
+// Tischtennis online: Laufzeit zum anderen Bildschirm messen (für den Ausgleich beim Ballflug)
+setInterval(() => { if (online && mode === 'game' && game === pong) online.publish({ ppPing: performance.now() }); }, 1500);
 
 function controllingPlayer(clientId) {
   // Wer darf gerade werfen? Der Spieler am Zug mit eigenem Handy – oder jeder, wenn der Spieler kein (verbundenes) Handy hat.
@@ -296,7 +298,7 @@ function broadcast() {
       t: 'state',
       mode,
       you: me ? { id: gid(me), name: me.name, color: me.color, hand: me.hand || null } : null,
-      sport: online ? 'bowling' : sport,
+      sport: online ? (online.meta?.game || 'bowling') : sport,
       canControl: !!controllingPlayer(clientId) && game.phase === 'aim',
       canStart: canManage() && (view === 'local' || view === 'room' || mode !== 'lobby'),
       online: online ? { name: online.meta?.name || '', host: online.isHost } : null,
@@ -324,7 +326,7 @@ function slotsHtml(limit) {
     const me = p.id === meId
       ? `<span class="tag me" title="Bekommt die XP deines Profils">${icon('star')}Dein Profil</span>`
       : players.length > 1 && mode !== 'game' ? `<button class="tag me-pick" data-me="${p.id}" title="Diesem Spieler dein Profil zuordnen">${icon('star')}Das bin ich</button>` : '';
-    const showHand = sport === 'pingpong' && !online;
+    const showHand = online ? online.meta?.game === 'pingpong' : sport === 'pingpong';
     const hand = !showHand ? '' : p.clientId
       ? `<span class="chip hand ${p.hand ? '' : 'warn'}">${p.hand ? (p.hand === 'L' ? 'Linkshänder' : 'Rechtshänder') : 'Hand am Handy wählen'}</span>`
       : `<button class="chip hand pick" data-hand="${p.id}" title="Schlaghand wechseln">${(p.hand || 'R') === 'L' ? 'Linkshänder' : 'Rechtshänder'}</button>`;
@@ -395,6 +397,7 @@ function startGame() {
     if (!online.isHost) return;
     if (!online.allPlayers().length) { toast('Es ist noch kein Spieler in der Lobby.'); return; }
     if (isRanked() && online.allPlayers().length < 2) { toast('Ranked braucht mindestens 2 Spieler.'); return; }
+    if (online.meta?.game === 'pingpong' && online.allPlayers().length !== 2) { toast('Tischtennis online braucht genau 2 Spieler.'); return; }
     online.startGame(COLORS).catch((e) => toast('Start fehlgeschlagen: ' + e.message, 'bad'));
     return; // Start kommt für alle über Firebase (startOnlineGame)
   }
@@ -422,7 +425,8 @@ function hideOverlays() {
 function startOnlineGame(g) {
   const list = (g.order || []).map((pid) => {
     const p = g.players?.[pid] || {};
-    return { id: pid, name: p.name || 'Spieler', color: p.color || COLORS[0], guest: !p.phone, ball: p.ball || 'classic', local: p.sid === online.sid };
+    const local = p.sid === online.sid;
+    return { id: pid, name: p.name || 'Spieler', color: p.color || COLORS[0], guest: local && !p.phone, ball: p.ball || 'classic', local, hand: p.hand || 'R' };
   });
   // Farben der eigenen Spieler übernehmen (für die Handys)
   for (const p of players) {
@@ -431,6 +435,13 @@ function startOnlineGame(g) {
   }
   mode = 'game';
   hideOverlays();
+  if (g.game === 'pingpong') {
+    useGame('pingpong');
+    pong.start(list, { points: g.points, net: { send: (ev) => online?.ppEvent(ev) } });
+    renderLobby();
+    broadcast();
+    return;
+  }
   useGame('bowling');
   game.start(list, {
     frames: g.frames,
@@ -484,7 +495,7 @@ async function recordResult() {
       const res = await recordGame({
         game: 'pingpong', score: mine.total, place, players: active.length, smashes: gp.smashes, winners: gp.winners,
         against: ranking.find((p) => p.id !== id)?.total ?? 0, cpu: ranking.some((p) => p.cpu) ? ppCpu : null,
-        strikes: 0, spares: 0, doubles: 0, online: false, ranked: false,
+        strikes: 0, spares: 0, doubles: 0, online: !!online, ranked: false,
       });
       renderXpCard(res, before);
     } catch (e) {
@@ -614,7 +625,7 @@ function defaultLobbyName() {
 
 // ---------- Online: Lobby finden ----------
 
-const createOpts = { visibility: 'public', frames: 10, max: 8, ranked: false };
+const createOpts = { visibility: 'public', frames: 10, max: 8, ranked: false, game: 'bowling', points: 11 };
 function segBind(sel, getter, setter) {
   const seg = $(sel);
   const render = () => { for (const b of seg.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === String(getter())); };
@@ -658,9 +669,25 @@ function renderRankedHint() {
   $('#framesSeg').classList.toggle('readonly', createOpts.ranked);
   renderFramesSeg();
 }
-segBind('#maxSeg', () => createOpts.max, (v) => { createOpts.max = Number(v); });
+const renderMaxSeg = segBind('#maxSeg', () => (createOpts.game === 'pingpong' ? 2 : createOpts.max), (v) => { createOpts.max = Number(v); });
+segBind('#pointsSeg', () => createOpts.points, (v) => { createOpts.points = Number(v); });
+function renderCreateGame() {
+  const pp = createOpts.game === 'pingpong';
+  for (const b of $$('#online [data-game]')) b.classList.toggle('on', b.dataset.game === createOpts.game);
+  $('#framesField').classList.toggle('hidden', pp);
+  $('#pointsField').classList.toggle('hidden', !pp);
+  $('#maxSeg').classList.toggle('readonly', pp);
+  $('#rankedSeg').classList.toggle('readonly', pp);
+  if (pp) createOpts.ranked = false;
+  renderMaxSeg();
+  renderRankedSeg();
+  renderRankedHint();
+  if (pp) $('#rankedHint').textContent = 'Tischtennis online: genau 2 Spieler, ohne Wertung.';
+}
+for (const b of $$('#online [data-game]')) b.addEventListener('click', () => { createOpts.game = b.dataset.game; renderCreateGame(); });
 renderVisHint();
 renderRankedHint();
+renderCreateGame();
 
 function setOnlineErr(text) { $('#onlineErr').textContent = text || ''; }
 
@@ -723,9 +750,10 @@ async function refreshLobbies() {
     ul.innerHTML = list.length ? list.map((l) => {
       const open = l.status === 'open' && l.count < l.max;
       const state = l.status !== 'open' ? 'Spiel läuft' : l.count >= l.max ? 'Voll' : 'Offen';
+      const pp = l.game === 'pingpong';
       return `<li class="lobby-item ${open ? '' : 'closed'}">
-        <span class="lobby-ico">${PIN_MARK}</span>
-        <div class="lobby-main"><span class="nm">${esc(l.name)}</span><span class="meta">${l.ranked ? `<span class="tag ranked">${icon('trophy')}Ranked</span>` : ''}${esc(l.host || 'Unbekannt')} · ${l.frames === 5 ? '5 Frames' : '10 Frames'}</span></div>
+        <span class="lobby-ico">${pp ? artSvg('pingpong') : PIN_MARK}</span>
+        <div class="lobby-main"><span class="nm">${esc(l.name)}</span><span class="meta">${l.ranked ? `<span class="tag ranked">${icon('trophy')}Ranked</span>` : ''}${pp ? 'Tischtennis' : 'Bowling'} · ${esc(l.host || 'Unbekannt')} · ${pp ? `bis ${l.points || 11}` : l.frames === 5 ? '5 Frames' : '10 Frames'}</span></div>
         <span class="lobby-count"><b>${l.count}</b>/${l.max}</span>
         <span class="chip ${open ? 'ok' : ''}"><span class="dot"></span>${state}</span>
         <button class="btn btn-secondary btn-sm" data-join="${esc(l.code)}" ${open ? '' : 'disabled'}>Beitreten</button>
@@ -760,7 +788,13 @@ function enterRoom(s) {
     })
     .on('roll', (pid, i, data) => { if (mode !== 'lobby') game.remoteRoll(pid, i, data); })
     .on('gone', (map) => { if (mode !== 'lobby') game.setGone(map); })
-    .on('stream', (from, m) => { if (mode === 'game') game.remoteMessage(m); })
+    .on('stream', (from, m) => {
+      if (m?.ppPing) { online?.publish({ ppPong: m.ppPing, to: from }); return; }
+      if (m?.ppPong) { if (m.to === online?.sid && game === pong) pong.setLatency((performance.now() - m.ppPong) / 2000); return; }
+      if (m?.ppEv) { if (mode !== 'lobby' && game === pong) pong.remoteEvent(m.ppEv, 'mesh'); return; }
+      if (mode === 'game' && game !== pong) game.remoteMessage(m);
+    })
+    .on('ppev', (ev, via) => { if (mode !== 'lobby' && game === pong && ev?.sid !== online?.sid) pong.remoteEvent(ev, via); })
     .on('closed', (reason) => {
       online = null;
       sessionStorage.removeItem('sb-lobby');
@@ -809,6 +843,7 @@ $('#copyInvite').addEventListener('click', async () => {
 });
 
 const renderRoomFrames = segBind('#roomFramesSeg', () => online?.meta?.frames ?? 10, (v) => online?.updateMeta({ frames: Number(v) }));
+const renderRoomPoints = segBind('#roomPointsSeg', () => online?.meta?.points ?? 11, (v) => online?.updateMeta({ points: Number(v) }));
 const renderRoomVis = segBind('#roomVisSeg', () => online?.meta?.visibility ?? 'public', (v) => online?.updateMeta({ visibility: v }));
 
 function connBadge(state) {
@@ -823,7 +858,11 @@ function renderRoom() {
   const m = online.meta;
   const host = online.isHost;
   $('#roomTitle').textContent = m.name;
-  $('#roomEyebrow').textContent = `${m.ranked ? 'Ranked' : 'Online'} · Bowling${m.visibility === 'private' ? ' · Privat' : ''}`;
+  const pp = m.game === 'pingpong';
+  $('#roomEyebrow').textContent = `${m.ranked ? 'Ranked' : 'Online'} · ${pp ? 'Tischtennis' : 'Bowling'}${m.visibility === 'private' ? ' · Privat' : ''}`;
+  $('#roomFramesRow').classList.toggle('hidden', pp);
+  $('#roomPointsRow').classList.toggle('hidden', !pp);
+  renderRoomPoints();
   $('#lobbyCode').textContent = online.code;
 
   // Farben nach Reihenfolge aller Spieler
@@ -863,7 +902,8 @@ function renderRoom() {
   $('#framesDesc').textContent = m.frames === 5 ? 'Kurze Runde, ca. halb so lang' : 'Ein komplettes Spiel';
   $('#visDesc').textContent = m.visibility === 'public' ? 'In der Liste offener Lobbys' : 'Nur mit Code oder Link';
   $('#roomStartBtn').classList.toggle('hidden', !host);
-  $('#roomStartBtn').disabled = all.length === 0;
+  $('#roomStartBtn').disabled = pp ? all.length !== 2 : all.length === 0;
+  $('#roomStartBtn').title = pp && all.length !== 2 ? 'Tischtennis braucht genau 2 Spieler' : '';
   $('#roomWait').classList.toggle('hidden', host);
   updateResultActions();
 }
@@ -1131,7 +1171,7 @@ function updateLocalControls() {
 const ppSwipe = { pts: [] };
 function ppStroke(p, dirWorld, power) {
   // Vorhand zieht von der Vorhand-Seite quer vor den Körper, also in Richtung -fhSign
-  const stroke = Math.sign(dirWorld) === -pong.fhSign(p) ? 'fh' : 'bh';
+  const stroke = Math.sign(dirWorld) * (pong.view.camSign || 1) === -pong.fhSign(p) ? 'fh' : 'bh';
   pong.stroke(p.id, { stroke, power });
 }
 viewEl.addEventListener('pointerdown', (e) => {

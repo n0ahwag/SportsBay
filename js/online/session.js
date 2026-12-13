@@ -57,11 +57,13 @@ export class OnlineSession {
     for (let tries = 0; tries < 8; tries++) {
       const code = randomCode();
       const metaRef = fb.ref(db, `lobbies/${code}/meta`);
+      const pp = settings.game === 'pingpong';
       const meta = {
-        name: settings.name, host: sid, visibility: settings.visibility, game: 'bowling',
-        frames: settings.ranked ? 10 : settings.frames, max: settings.max, status: 'open', created: fb.serverTimestamp(),
-        ranked: !!settings.ranked,
+        name: settings.name, host: sid, visibility: settings.visibility, game: pp ? 'pingpong' : 'bowling',
+        frames: settings.ranked && !pp ? 10 : settings.frames, max: pp ? 2 : settings.max, status: 'open', created: fb.serverTimestamp(),
+        ranked: !!settings.ranked && !pp,
       };
+      if (pp) meta.points = [5, 11, 21].includes(settings.points) ? settings.points : 11;
       const res = await fb.runTransaction(metaRef, (cur) => (cur ? undefined : meta), { applyLocally: false }).catch(() => null);
       if (res?.committed) {
         const s = new OnlineSession(code, sid);
@@ -166,6 +168,7 @@ export class OnlineSession {
       const prevRound = this.game?.round;
       this.game = g;
       this.listenRolls(g);
+      this.listenEvents(g);
       if (g && g.round !== prevRound) this.emit('game', g);
       if (!g && prevRound) this.emit('game', null);
     }));
@@ -196,6 +199,23 @@ export class OnlineSession {
     }
   }
 
+  /** Tischtennis: Schläge und Punkte (zusätzlich zur Direktverbindung zuverlässig über Firebase) */
+  listenEvents(g) {
+    const key = g?.game === 'pingpong' ? `${g.round}` : null;
+    if (this.evKey === key) return;
+    this.evUnsub?.();
+    this.evUnsub = null;
+    this.evKey = key;
+    if (!key) return;
+    this.evUnsub = fb.onChildAdded(this.ref('game/ev'), (s) => this.emit('ppev', s.val(), 'fb'));
+  }
+
+  ppEvent(ev) {
+    if (this.closed) return;
+    this.mesh.broadcast({ ppEv: ev }, this.screenIds);
+    fb.set(this.ref(`game/ev/${ev.n}`), { ...ev, sid: this.sid }).catch((e) => console.warn('ev', e));
+  }
+
   // ---------- eigene Spieler ----------
 
   setLocalPlayers(list) {
@@ -207,7 +227,7 @@ export class OnlineSession {
     if (this.closed) return;
     const obj = {};
     for (const p of this.localPlayers) {
-      obj[p.id] = { name: p.name.slice(0, 20), phone: !!p.phone, connected: !!p.connected, order: p.order || 0, me: !!p.me, ball: p.ball || 'classic' };
+      obj[p.id] = { name: p.name.slice(0, 20), phone: !!p.phone, connected: !!p.connected, order: p.order || 0, me: !!p.me, ball: p.ball || 'classic', hand: p.hand === 'L' ? 'L' : 'R' };
       if (p.me && typeof p.rating === 'number') obj[p.id].rating = p.rating;
     }
     fb.set(this.ref(`screens/${this.sid}/players`), obj).catch((e) => console.warn('players', e));
@@ -260,6 +280,7 @@ export class OnlineSession {
     const count = this.allPlayers().length;
     const hostName = this.screens[this.sid]?.name || '';
     const entry = { name: this.meta.name, host: hostName, count, max: this.meta.max, game: this.meta.game, status: this.meta.status, frames: this.meta.frames, ranked: !!this.meta.ranked };
+    if (this.meta.points) entry.points = this.meta.points;
     const key = JSON.stringify(entry);
     if (key === this.pubKey && Date.now() - this.pubAt < 10 * 60 * 1000) return;
     this.pubKey = key;
@@ -293,12 +314,12 @@ export class OnlineSession {
     if (!all.length) return;
     const players = {};
     all.forEach((p, i) => {
-      players[p.pid] = { sid: p.sid, name: p.name, color: colors[i % colors.length], phone: !!p.phone, me: !!p.me, ball: p.ball || 'classic' };
+      players[p.pid] = { sid: p.sid, name: p.name, color: colors[i % colors.length], phone: !!p.phone, me: !!p.me, ball: p.ball || 'classic', hand: p.hand === 'L' ? 'L' : 'R' };
       if (typeof p.rating === 'number') players[p.pid].rating = p.rating;
     });
     const round = (this.game?.round || 0) + 1;
     await fb.set(this.ref('game'), {
-      info: { round, frames: this.meta.frames, order: all.map((p) => p.pid), players, startedAt: fb.serverTimestamp() },
+      info: { round, game: this.meta.game || 'bowling', points: this.meta.points || 11, frames: this.meta.frames, order: all.map((p) => p.pid), players, startedAt: fb.serverTimestamp() },
     });
     await fb.update(this.ref('meta'), { status: 'playing' });
   }
@@ -354,6 +375,7 @@ export class OnlineSession {
     this.closed = true;
     for (const u of this.unsubs) u();
     for (const u of this.rollUnsubs || []) u();
+    this.evUnsub?.();
     clearTimeout(this.relayTimer);
     clearTimeout(this.hostTimer);
     clearTimeout(this.goneTimer);

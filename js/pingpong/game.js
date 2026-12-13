@@ -65,14 +65,20 @@ export class PongGame {
     const lvl = CPU_LEVELS[opts.cpu] ? opts.cpu : 'mid';
     this.cpu = CPU_LEVELS[lvl];
     this.target = opts.points === 5 || opts.points === 21 ? opts.points : 11;
-    const ps = list.slice(0, 2).map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !!p.guest, hand: p.hand === 'L' ? 'L' : 'R', cpu: false }));
+    this.net = opts.net || null; // online: { send(ev) }
+    this.evN = 0;
+    this.evBuf = new Map();
+    this.owd = 0.05;
+    const ps = list.slice(0, 2).map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !!p.guest, hand: p.hand === 'L' ? 'L' : 'R', cpu: false, local: p.local !== false }));
     if (ps.length === 1) ps.push({ id: 'cpu', name: `CPU (${this.cpu.name})`, color: '#5c677d', guest: false, hand: Math.random() < 0.2 ? 'L' : 'R', cpu: true });
-    ps.forEach((p, i) => Object.assign(p, { side: i === 0 ? 'A' : 'B', points: 0, smashes: 0, winners: 0, hits: 0, gone: false, local: true }));
+    ps.forEach((p, i) => Object.assign(p, { side: i === 0 ? 'A' : 'B', points: 0, smashes: 0, winners: 0, hits: 0, gone: false }));
     this.players = ps;
     this.firstServer = 0;
     this.longest = 0;
     this.view.setPlayers(ps.map((p) => ({ side: p.side, color: p.color, hand: p.hand })));
-    this.view.setView(ps[1].cpu ? 'single' : 'duo');
+    // Kamera hinter dem eigenen Spieler; spielen beide an diesem Bildschirm, von schräg oben
+    const mine = ps.filter((p) => p.local && !p.cpu);
+    this.view.setView(mine.length === 1 ? 'single' : 'duo', mine.length === 1 ? mine[0].side : 'A');
     this.hud.root.classList.remove('hidden');
     this.hud.root.classList.add('pp');
     this.hud.info.classList.add('hidden');
@@ -120,7 +126,7 @@ export class PongGame {
     this.renderScore();
     this.renderTurn();
     this.showHint();
-    if (!srv.cpu) this.onBuzz?.(srv.id, 'turn');
+    if (!srv.cpu && srv.local) this.onBuzz?.(srv.id, 'turn');
     this.emit();
   }
 
@@ -129,7 +135,9 @@ export class PongGame {
     const humans = this.players.filter((p) => !p.cpu);
     let t = text;
     if (t === undefined) {
-      if (this.phase === 'serve' && srv && !srv.cpu) {
+      if (this.phase === 'serve' && srv && !srv.cpu && !srv.local) {
+        t = `${srv.name} schlägt am anderen Bildschirm auf.`;
+      } else if (this.phase === 'serve' && srv && !srv.cpu) {
         t = srv.guest
           ? `${srv.name}: Aufschlag mit schneller Wischbewegung (oder Taste ${this.keyHint(srv)}).`
           : `${srv.name}: Handy wie einen Schläger halten und schwingen, um aufzuschlagen.`;
@@ -156,7 +164,7 @@ export class PongGame {
   /** Schlag eines Spielers. data: { stroke: 'fh'|'bh', power: 0..1, lat: Sekunden Verzögerung (Handy) } */
   stroke(pid, data) {
     const pl = this.players.find((p) => p.id === pid);
-    if (!pl || pl.cpu) return null;
+    if (!pl || pl.cpu || !pl.local) return null;
     const stroke = data.stroke === 'bh' ? 'bh' : 'fh';
     const power = clamp(Number(data.power) || 0, 0, 1);
     const now = this.time - clamp(Number(data.lat) || 0, 0, 0.2);
@@ -176,7 +184,7 @@ export class PongGame {
 
   /** Welcher Spieler ohne Handy ist gerade gefragt (für Maus/Tastatur)? */
   localTarget(n = 0) {
-    const guests = this.players.filter((p) => p.guest);
+    const guests = this.players.filter((p) => p.guest && p.local);
     if (n > 0) return guests[n] || null;
     if (this.phase === 'serve' && this.server.guest) return this.server;
     if (this.win && this.bySide(this.win.side)?.guest) return this.bySide(this.win.side);
@@ -202,18 +210,9 @@ export class PongGame {
       const err = Math.hypot(ev[1].p[0] - target[0], ev[1].p[2] - target[2]);
       if (!best || err < best.err) best = { vy, err };
     }
-    this.ball.p = p0;
-    this.ball.v = [vx, best ? best.vy : -1, vz];
-    this.ball.spin = spin;
-    this.ball.floorHits = 0;
-    this.ball.rest = false;
-    this.rally = { hitter: pl.side, need: [pl.side, opp], idx: 0, serve: true, net: false, hits: 1 };
-    this.lastHit = { id: pl.id, side: pl.side, type: 'serve', stroke: null };
-    this.phase = 'rally';
-    this.anticipate(opp);
-    this.sound?.pong?.('paddle', 0.5 + power * 0.4);
-    this.showHint('');
-    this.emit();
+    const shot = { side: pl.side, p: p0, v: [vx, best ? best.vy : -1, vz], spin, serve: true, lh: { id: pl.id, side: pl.side, type: 'serve', stroke: null, power: Math.round(power * 100) } };
+    this.applyShot(shot, 0);
+    this.send({ k: 'shot', ...shot });
   }
 
   /** Ball treffen. dt: Abweichung vom idealen Moment (negativ = zu früh). */
@@ -274,34 +273,97 @@ export class PongGame {
       const tn = -p0[2] / v[2];
       v[1] = (T.H + T.net - 0.05 - p0[1] + 0.5 * (9.81 + spin * 5.5) * tn * tn) / tn;
     }
-    b.v = v;
-    b.spin = spin;
-    b.floorHits = 0;
-    b.rest = false;
-
-    const r = this.rally;
-    r.hitter = pl.side;
-    r.need = [this.other(pl.side)];
-    r.idx = 0;
-    r.serve = false;
-    r.net = false;
-    r.hits++;
-    this.longest = Math.max(this.longest, r.hits);
-    pl.hits++;
-    if (type === 'smash') pl.smashes++;
-    this.win = null;
-    this.anticipate(this.other(pl.side));
-    this.view.moveTo(pl.side, p0[0] * 0.3); // nach dem Schlag zurück zur Mitte
-    this.lastHit = { id: pl.id, side: pl.side, type, stroke, timing, wrong, power: Math.round(power * 100), kmh: Math.round(Math.hypot(v[0], v[1], v[2]) * 3.6) };
-    this.sound?.pong?.('paddle', type === 'smash' ? 1 : 0.4 + power * 0.5);
+    const lh = { id: pl.id, side: pl.side, type, stroke, timing, wrong, power: Math.round(power * 100), kmh: Math.round(Math.hypot(v[0], v[1], v[2]) * 3.6) };
+    const shot = { side: pl.side, p: p0, v, spin, serve: false, lh };
+    this.applyShot(shot, 0);
+    this.send({ k: 'shot', ...shot });
     if (!pl.cpu) {
       this.onBuzz?.(pl.id, type === 'smash' ? 'strike' : 'hit');
       const msg = wrong ? `${STROKE[stroke]} auf der falschen Seite!` : `${STROKE[stroke]} · ${timing} · ${TYPE[type]}`;
       this.info(msg);
     }
-    if (type === 'smash') this.showBig('SCHMETTERBALL!', 'strike', 900);
-    this.emit();
     return { kind: 'hit', type, timing, wrong, stroke };
+  }
+
+  /**
+   * Schlag oder Aufschlag ausführen – eigener oder von einem anderen Bildschirm.
+   * ff: Sekunden, um die der Ball vorgespult wird (Übertragungszeit).
+   */
+  applyShot(shot, ff = 0) {
+    clearTimeout(this.nextTimer);
+    const pl = this.bySide(shot.side);
+    const opp = this.other(shot.side);
+    const b = this.ball;
+    b.p = [...shot.p];
+    b.v = [...shot.v];
+    b.spin = shot.spin;
+    b.floorHits = 0;
+    b.rest = false;
+    const hits = shot.serve ? 1 : (this.rally?.hits || 0) + 1;
+    this.rally = { hitter: shot.side, need: shot.serve ? [shot.side, opp] : [opp], idx: 0, serve: !!shot.serve, net: false, hits };
+    this.longest = Math.max(this.longest, hits);
+    if (!shot.serve) pl.hits++;
+    if (shot.lh?.type === 'smash') pl.smashes++;
+    if (this.win) this.win.done = true;
+    this.win = null;
+    this.cpuHit = null;
+    this.cpuServeAt = null;
+    this.lastHit = shot.lh;
+    this.phase = 'rally';
+    if (!pl.local) this.view.swing(shot.side, shot.lh?.stroke || 'fh', (shot.lh?.power ?? 60) / 100);
+    if (!shot.serve) this.view.moveTo(shot.side, shot.p[0] * 0.3); // nach dem Schlag zurück zur Mitte
+    this.anticipate(opp);
+    const pw = (shot.lh?.power ?? 60) / 100;
+    this.sound?.pong?.('paddle', shot.lh?.type === 'smash' ? 1 : 0.4 + pw * 0.5);
+    if (shot.lh?.type === 'smash') this.showBig('SCHMETTERBALL!', 'strike', 900);
+    for (let t = 0; t < ff && this.phase === 'rally'; t += STEP) {
+      const e = step(b);
+      if (e) this.onEvent(e);
+    }
+    this.showHint('');
+    this.renderTurn();
+    this.emit();
+  }
+
+  // ---------- Online ----------
+
+  send(ev) {
+    if (!this.net) return;
+    this.evN++;
+    this.net.send({ ...ev, n: this.evN });
+  }
+
+  /** Ereignis von einem anderen Bildschirm (Direktverbindung oder Firebase, doppelt ankommende werden ignoriert). */
+  remoteEvent(ev, via = 'mesh') {
+    if (!this.net || !ev || typeof ev.n !== 'number' || this.phase === 'idle' || this.phase === 'over') return;
+    if (ev.n <= this.evN) return;
+    this.evBuf.set(ev.n, { ...ev, via });
+    while (this.evBuf.has(this.evN + 1)) {
+      const e = this.evBuf.get(this.evN + 1);
+      this.evBuf.delete(this.evN + 1);
+      this.evN++;
+      if (e.k === 'shot') this.applyShot(e, clamp(this.owd + (e.via === 'fb' ? 0.08 : 0), 0, 0.35));
+      else if (e.k === 'point') this.applyPoint(e);
+    }
+  }
+
+  /** Halbe Laufzeit zum anderen Bildschirm (s), gemessen per Ping */
+  setLatency(owd) { this.owd = this.owd * 0.7 + clamp(owd, 0, 0.5) * 0.3; }
+
+  /** Über Punkte entscheidet der Bildschirm des Spielers, der den Ball zurückspielen müsste. */
+  isAuthority() {
+    if (!this.net || !this.rally) return true;
+    return !!this.bySide(this.other(this.rally.hitter))?.local;
+  }
+
+  /** Spieler, deren Bildschirm das Spiel verlassen hat: Spiel endet, der andere gewinnt. */
+  setGone(map) {
+    let any = false;
+    for (const p of this.players) if (map?.[p.id] && !p.gone) { p.gone = true; any = true; }
+    if (!any || this.phase === 'over' || this.phase === 'idle') return;
+    clearTimeout(this.nextTimer);
+    this.info('Der Gegner hat das Spiel verlassen.');
+    this.gameOver();
   }
 
   info(text) {
@@ -375,12 +437,22 @@ export class PongGame {
   }
 
   point(side, text, kind) {
+    if (!this.isAuthority()) return; // entscheidet der andere Bildschirm
+    const pts = this.players.map((p) => p.points + (p.side === side ? 1 : 0));
+    const ev = { k: 'point', side, text, kind, a: pts[0], b: pts[1] };
+    this.send(ev);
+    this.applyPoint(ev);
+  }
+
+  applyPoint({ side, text, kind, a, b }) {
+    clearTimeout(this.nextTimer);
     this.phase = 'point';
     this.win = null;
     this.cpuHit = null;
     const w = this.bySide(side);
     const l = this.bySide(this.other(side));
-    w.points++;
+    this.players[0].points = a;
+    this.players[1].points = b;
     if (kind === 'winner') w.winners++;
     const smash = kind === 'winner' && this.lastHit?.type === 'smash' && this.lastHit.side === side;
     const big = smash ? 'SCHMETTERBALL!' : text;
@@ -388,8 +460,8 @@ export class PongGame {
     this.showBig(big, smash ? 'strike' : kind === 'winner' ? 'spare' : 'gutter');
     this.info(`Punkt für ${w.name} · ${this.players[0].points} : ${this.players[1].points}`);
     this.sound?.jingle(kind === 'winner' ? (smash ? 'strike' : 'spare') : 'turn');
-    if (!w.cpu) this.onBuzz?.(w.id, 'spare');
-    if (!l.cpu) this.onBuzz?.(l.id, 'gutter');
+    if (!w.cpu && w.local) this.onBuzz?.(w.id, 'spare');
+    if (!l.cpu && l.local) this.onBuzz?.(l.id, 'gutter');
     this.renderScore();
     this.emit();
     clearTimeout(this.nextTimer);
@@ -402,8 +474,8 @@ export class PongGame {
 
   gameOver() {
     this.phase = 'over';
-    const r = [...this.players].sort((a, b) => b.points - a.points);
-    this.ranking = r.map((p) => ({ id: p.id, name: p.name, color: p.color, total: p.points, gone: false, cpu: p.cpu }));
+    const r = [...this.players].sort((a, b) => (a.gone - b.gone) || b.points - a.points);
+    this.ranking = r.map((p) => ({ id: p.id, name: p.name, color: p.color, total: p.points, gone: p.gone, cpu: p.cpu }));
     this.showBig(`${r[0].name} gewinnt!`, 'strike', 2400);
     this.sound?.jingle('win');
     this.showHint('');
@@ -476,7 +548,7 @@ export class PongGame {
       this.serve(srv, power);
     }
     let ready = 0;
-    if (this.win && !this.win.done && !this.bySide(this.win.side)?.cpu) ready = clamp(1 - Math.abs(this.time - this.win.t) / 0.45, 0, 1);
+    if (this.win && !this.win.done && !this.bySide(this.win.side)?.cpu && this.bySide(this.win.side)?.local) ready = clamp(1 - Math.abs(this.time - this.win.t) / 0.45, 0, 1);
     this.view.update(dt, {
       ball: this.ball,
       ballVisible: this.phase !== 'idle',
@@ -496,7 +568,7 @@ export class PongGame {
     if (this.win && !this.win.done && this.time > this.win.t + WIN.max) {
       this.win.done = true; // verpasst – der Ball fliegt weiter, Punkt gibt es beim Aufkommen
       const pl = this.bySide(this.win.side);
-      if (!pl.cpu) this.info('Verpasst!');
+      if (!pl.cpu && pl.local) this.info('Verpasst!');
     }
   }
 

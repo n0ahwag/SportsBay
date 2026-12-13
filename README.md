@@ -1,6 +1,6 @@
 # SportsBay 🎳🏓
 
-Sportspiele im Browser, bei denen das **Handy der Controller** ist. Bisher gibt es **Bowling** und **Tischtennis** (Tischtennis vorerst nur lokal).
+Sportspiele im Browser, bei denen das **Handy der Controller** ist. Bisher gibt es **Bowling** und **Tischtennis**, beide lokal und online.
 
 - Das Spielbild läuft auf dem **Laptop/PC oder iPad** (im Browser).
 - Jedes Handy (iPhone oder Android) scannt einen QR-Code und wird zum Controller. Eine App braucht man nicht.
@@ -55,7 +55,9 @@ am Bildschirm ist gelb umrandet. Am Laptop gehen auch Pfeiltasten, Enter und Esc
      Kommt ein hoher Ball, gibt **fest** einen **Schmetterball**, der kaum zurückkommt.
    - **Früh** geschlagen geht der Ball diagonal, **spät** geschlagen eher gerade (longline). Wer zu früh schwingt, darf nochmal.
    - Der Ball leuchtet auf, wenn er schlagbereit ist (grün = genau jetzt).
-5. Erkennt das Handy Vorhand und Rückhand vertauscht: ⚙︎ → **Vorhand und Rückhand vertauscht erkannt**.
+5. **Online:** Beim Erstellen der Lobby die Kachel **Tischtennis** wählen. Es spielen genau 2 Spieler (an zwei Bildschirmen oder beide an einem).
+   Jeder sieht das Spiel von seiner Seite des Tisches.
+6. Erkennt das Handy Vorhand und Rückhand vertauscht: ⚙︎ → **Vorhand und Rückhand vertauscht erkannt**.
 
 Ohne Handy: am Bildschirm schnell **seitlich wischen**. Die Richtung bestimmt Vorhand oder Rückhand, das Tempo die Kraft.
 Tasten: erster Spieler ohne Handy **F** = Vorhand, **D** = Rückhand; zweiter **J** = Vorhand, **K** = Rückhand; mit **Shift** fester.
@@ -115,6 +117,10 @@ Bestenliste muss zum Profil passen, Ranked nur mit Google-Konto). Wer es darauf 
   Die Drehung um die senkrechte Achse (Schwerkraftrichtung, während des Schlags mit dem Gyroskop mitgedreht) ergibt die Seite:
   gegen den Uhrzeigersinn = Vorhand bei Rechtshändern, Rückhand bei Linkshändern. Die höchste Drehgeschwindigkeit ergibt die Kraft.
   Der Bildschirm vergleicht den Zeitpunkt (mit Ausgleich für die Funkverzögerung) mit dem idealen Treffmoment.
+- **Tischtennis online:** Die Ballphysik ist so gebaut, dass jeder Bildschirm aus einem Schlag (Position, Tempo, Drall) dieselbe Flugbahn berechnet.
+  Übertragen werden deshalb nur Schläge und Punkte: per Direktverbindung und zusätzlich zuverlässig in Firebase (`game/ev`), doppelt Ankommendes wird ignoriert.
+  Ein empfangener Schlag wird um die gemessene Laufzeit vorgespult. Das Timing des eigenen Schlags wird am eigenen Bildschirm bewertet,
+  also ohne Verzögerung. Über einen Punkt entscheidet der Bildschirm des Spielers, der den Ball zurückspielen müsste.
 - **Achsen-Erkennung:** iOS und Android liefern `rotationRate` mit unterschiedlicher Achsenzuordnung. Bei jedem Schwung wird geprüft,
   welche Zuordnung zur gemessenen Schwerkraftrichtung passt. Die erkannte Zuordnung wird gespeichert und unter ⚙︎ → Sensor angezeigt.
 - **Online:** Firebase Realtime Database verwaltet Lobbys, Anwesenheit (verschwindet automatisch bei Verbindungsabbruch)
