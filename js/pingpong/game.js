@@ -61,8 +61,7 @@ export class PongGame {
 
   setActive(on) {
     this.active = on;
-    this.view.canvas.style.display = on ? '' : 'none';
-    if (on) this.view.resize();
+    this.view.setActive(on);
   }
 
   /**
@@ -84,7 +83,7 @@ export class PongGame {
     this.players = ps;
     this.firstServer = 0;
     this.longest = 0;
-    this.view.setPlayers(ps.map((p) => ({ side: p.side, color: p.color, hand: p.hand })));
+    this.view.setPlayers(ps.map((p) => ({ side: p.side, color: p.color, hand: p.hand, name: p.name, id: p.id })));
     // Kamera hinter dem eigenen Spieler; spielen beide an diesem Bildschirm, von schräg oben
     const mine = ps.filter((p) => p.local && !p.cpu);
     this.view.setView(mine.length === 1 ? 'single' : 'duo', mine.length === 1 ? mine[0].side : 'A');
@@ -474,6 +473,7 @@ export class PongGame {
     const big = smash ? 'SCHMETTERBALL!' : text;
     this.lastText = `${big} Punkt für ${w.name}`;
     this.showBig(big, smash ? 'strike' : kind === 'winner' ? 'spare' : 'gutter');
+    if (smash || (kind === 'winner' && this.rally?.hits >= 6)) this.view.cheer?.(smash ? 'cheer' : 'clap');
     this.info(`Punkt für ${w.name} · ${this.players[0].points} : ${this.players[1].points}`);
     this.sound?.jingle(kind === 'winner' ? (smash ? 'strike' : 'spare') : 'turn');
     if (!w.cpu && w.local) this.onBuzz?.(w.id, 'spare');
@@ -568,12 +568,22 @@ export class PongGame {
     }
     let ready = 0;
     if (this.win && !this.win.done && !this.bySide(this.win.side)?.cpu && this.bySide(this.win.side)?.local) ready = clamp(1 - Math.abs(this.time - this.win.t) / 0.45, 0, 1);
+    // Für die Ausholbewegung der Figuren: wann der nächste Schlag ansteht (echte Sekunden)
+    let prep = null;
+    if (this.win && !this.win.done && this.phase === 'rally') {
+      const pl = this.bySide(this.win.side);
+      const at = pl?.cpu && this.cpuHit ? this.cpuHit.at : this.win.t;
+      prep = { side: this.win.side, in: (at - this.time) / Math.max(0.05, this.rate), stroke: pl?.cpu && this.cpuHit ? this.cpuHit.stroke : null };
+    }
+    const srvP = this.phase === 'serve' ? this.server : null;
     this.view.update(dt, {
       ball: this.ball,
       ballVisible: this.phase !== 'idle',
       inFlight: this.phase === 'rally',
       ready,
       smash: !!(w && w.smash && !w.done && this.phase === 'rally'),
+      prep,
+      serveHand: !!(srvP && srvP.local && !srvP.cpu),
     });
     document.body.classList.toggle('pp-slowmo', this.slow < 0.7);
   }
@@ -596,7 +606,7 @@ export class PongGame {
   holdServeBall() {
     const srv = this.server;
     const hp = this.view.handPos(srv.side);
-    const bob = Math.abs(Math.sin((this.time - this.serveSince) * 3.2)) * 0.22;
+    const bob = Math.abs(Math.sin((this.time - this.serveSince) * 3.0)) * 0.16;
     this.ball.p = [hp.x, Math.max(hp.y + 0.05, T.H + 0.05) + bob, hp.z];
     this.ball.v = [0, 0, 0];
   }

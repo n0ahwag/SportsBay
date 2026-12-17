@@ -54,8 +54,7 @@ export class BowlingGame {
   /** Nur das aktive Spiel zeichnet (das andere Spiel hat eine eigene Zeichenfläche). */
   setActive(on) {
     this.active = on;
-    this.view.renderer.domElement.style.display = on ? '' : 'none';
-    if (on) this.view.resize();
+    this.view.setActive(on);
   }
   /** Wirft gerade jemand an einem anderen Bildschirm? */
   get isRemote() { return !!this.cur && this.cur.local === false; }
@@ -95,7 +94,7 @@ export class BowlingGame {
     if (fullRack) this.phys.rackFull();
     this.phys.holdBall(p.aim.x);
     this.aim = { ...p.aim };
-    this.view.setPlayer(p.color, p.ball);
+    this.view.setPlayer(p.color, p.ball, p);
     this.view.armTarget = 0;
     this.phase = 'aim';
     this.swinging = false;
@@ -357,6 +356,7 @@ export class BowlingGame {
     this.lastText = text;
     this.showBig(text, kind);
     if (kind) this.sound?.jingle(kind);
+    if (kind === 'strike' || kind === 'spare') this.view.celebrate?.(kind);
     if (p.local) this.onBuzz?.(p.id, kind || 'result');
     this.renderScoreboard();
     this.emit();
@@ -410,6 +410,7 @@ export class BowlingGame {
 
   renderScoreboard() {
     const n = this.frames;
+    this.view.setBoard?.(this.players, this.turn, n);
     const rows = this.players.map((p, pi) => {
       const frames = buildFrames(p.rolls, n);
       const st = this.st(p);
