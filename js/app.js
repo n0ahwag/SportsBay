@@ -5,6 +5,7 @@ import { Sound } from './sound.js';
 import { PointerSwing } from './motion.js';
 import { BowlingGame } from './bowling/game.js';
 import { PongGame, CPU_LEVELS } from './pingpong/game.js';
+import { HoopsGame } from './basketball/game.js';
 import { icon, artSvg, hydrateIcons, hydrateArt, PIN_MARK, GOOGLE_MARK } from './icons.js';
 import { MenuNav } from './nav.js';
 import { loadFirebase, profile, onProfile, setGuestName, signInWithGoogle, signOutGoogle, authErrorText } from './online/fb.js';
@@ -48,20 +49,23 @@ const gameOpts = () => ({
 });
 const bowling = new BowlingGame(gameOpts());
 let pong = null; // Tischtennis wird erst beim ersten Spiel erzeugt
+let hoops = null; // Basketball ebenso
 let game = bowling;
-const SPORTS = { bowling: 'Bowling', pingpong: 'Tischtennis' };
+const SPORTS = { bowling: 'Bowling', pingpong: 'Tischtennis', basketball: 'Basketball' };
 let sport = SPORTS[localStorage.getItem('sb-sport')] ? localStorage.getItem('sb-sport') : 'bowling';
 let ppCpu = CPU_LEVELS[localStorage.getItem('sb-pp-cpu')] ? localStorage.getItem('sb-pp-cpu') : 'mid';
 let ppPoints = [5, 11, 21].includes(Number(localStorage.getItem('sb-pp-points'))) ? Number(localStorage.getItem('sb-pp-points')) : 11;
 
 /** Aktives Spiel umschalten (jedes Spiel hat seine eigene 3D-Szene) */
 function useGame(kind) {
-  const next = kind === 'pingpong' ? (pong ??= new PongGame(gameOpts())) : bowling;
+  const next = kind === 'pingpong' ? (pong ??= new PongGame(gameOpts()))
+    : kind === 'basketball' ? (hoops ??= new HoopsGame(gameOpts())) : bowling;
   if (next === game) return game;
   game.stop?.();
   game = next;
   bowling.setActive(game === bowling);
   pong?.setActive(game === pong);
+  hoops?.setActive(game === hoops);
   return game;
 }
 
@@ -349,7 +353,8 @@ function renderLobby() {
   $('#playerCount').textContent = `${players.length} / ${lim}`;
   const tooMany = sport === 'pingpong' && players.length > 2;
   $('#startBtn').disabled = players.length === 0 || tooMany;
-  $('#ppNote').textContent = sport !== 'pingpong' ? ''
+  $('#ppNote').textContent = sport === 'basketball' ? 'Ihr werft abwechselnd: jeder 5 Bälle pro Position, dann geht es zur nächsten Position.'
+    : sport !== 'pingpong' ? ''
     : tooMany ? 'Tischtennis ist für 1 oder 2 Spieler – bitte Spieler entfernen.'
       : players.length === 2 ? 'Zwei Spieler: Spieler 1 steht vorne, Spieler 2 hinten am Tisch.'
         : 'Allein? Dann spielst du gegen den Computer.';
@@ -409,6 +414,8 @@ function startGame() {
   useGame(sport);
   if (sport === 'pingpong') {
     pong.start(players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !p.clientId || !p.connected, hand: p.hand || 'R' })), { cpu: ppCpu, points: ppPoints });
+  } else if (sport === 'basketball') {
+    hoops.start(players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !p.clientId || !p.connected })));
   } else {
     game.start(players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !p.clientId, ball: p.id === meId ? myBall() : 'classic' })), { frames: 10 });
   }
@@ -442,6 +449,18 @@ function startOnlineGame(g) {
     broadcast();
     return;
   }
+  if (g.game === 'basketball') {
+    useGame('basketball');
+    hoops.start(list, {
+      sync: {
+        publish: (m, important) => online?.publish(m, { important: !!important }),
+        roll: (pid, i, k, data) => online?.roll(pid, i, k, data),
+      },
+    });
+    renderLobby();
+    broadcast();
+    return;
+  }
   useGame('bowling');
   game.start(list, {
     frames: g.frames,
@@ -454,11 +473,20 @@ function startOnlineGame(g) {
   broadcast();
 }
 
+/** Siegerzeile Basketball: bei gleich vielen Treffern entscheiden die Swishes */
+function hoopsWinner(r) {
+  if (r.length < 2) return `${r[0].total} von 25 Treffern`;
+  if (r[0].total > r[1].total) return `${r[0].name} gewinnt mit ${r[0].total} Treffern!`;
+  if (r[0].swishes > r[1].swishes) return `${r[0].name} gewinnt – mehr Swishes!`;
+  return `Unentschieden mit ${r[0].total} Treffern!`;
+}
+
 function showResults() {
   mode = 'over';
   const r = game.ranking;
   $('#winnerLine').textContent = game.kind === 'pingpong' ? `${r[0].name} gewinnt ${r[0].total} : ${r[1].total}!`
-    : r.length > 1 ? `${r[0].name} gewinnt!` : `${r[0].total} Punkte`;
+    : game.kind === 'basketball' ? hoopsWinner(r)
+      : r.length > 1 ? `${r[0].name} gewinnt!` : `${r[0].total} Punkte`;
   $('#ranking').innerHTML = r.map((p, i) =>
     `<li class="${p.gone ? 'gone' : ''}"><span class="pos">${i + 1}</span><span class="avatar sm" style="--c:${p.color}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}${p.gone ? ' <small>(ausgestiegen)</small>' : ''}</span><span class="pts">${p.total}</span></li>`).join('');
   updateResultActions();
@@ -496,6 +524,24 @@ async function recordResult() {
         game: 'pingpong', score: mine.total, place, players: active.length, smashes: gp.smashes, winners: gp.winners,
         against: ranking.find((p) => p.id !== id)?.total ?? 0, cpu: ranking.some((p) => p.cpu) ? ppCpu : null,
         strikes: 0, spares: 0, doubles: 0, online: !!online, ranked: false,
+      });
+      renderXpCard(res, before);
+    } catch (e) {
+      console.warn('recordGame', e);
+      card.innerHTML = `<div class="xp-saving warn">XP konnten nicht gespeichert werden${navigator.onLine ? '' : ' (offline)'}.</div>`;
+    }
+    return;
+  }
+  if (game.kind === 'basketball') {
+    card.innerHTML = '<div class="xp-saving"><span class="spinner sm"></span>XP werden gutgeschrieben …</div>';
+    card.classList.remove('hidden');
+    try {
+      const before = userData();
+      let perfect = 0;
+      for (let i = 0; i + 5 <= gp.shots.length; i += 5) if (gp.shots.slice(i, i + 5).every((v) => v === 1)) perfect++;
+      const res = await recordGame({
+        game: 'basketball', score: mine.total, place, players: active.length, swishes: gp.swishes, streak: gp.best, perfect,
+        shots: gp.shots.length, strikes: 0, spares: 0, doubles: 0, online: !!online, ranked: false,
       });
       renderXpCard(res, before);
     } catch (e) {
@@ -670,19 +716,22 @@ function renderRankedHint() {
   renderFramesSeg();
 }
 const renderMaxSeg = segBind('#maxSeg', () => (createOpts.game === 'pingpong' ? 2 : createOpts.max), (v) => { createOpts.max = Number(v); });
+const RANKABLE = { bowling: true };
 segBind('#pointsSeg', () => createOpts.points, (v) => { createOpts.points = Number(v); });
 function renderCreateGame() {
-  const pp = createOpts.game === 'pingpong';
-  for (const b of $$('#online [data-game]')) b.classList.toggle('on', b.dataset.game === createOpts.game);
-  $('#framesField').classList.toggle('hidden', pp);
+  const g = createOpts.game;
+  const pp = g === 'pingpong';
+  for (const b of $$('#online [data-game]')) b.classList.toggle('on', b.dataset.game === g);
+  $('#framesField').classList.toggle('hidden', g !== 'bowling');
   $('#pointsField').classList.toggle('hidden', !pp);
   $('#maxSeg').classList.toggle('readonly', pp);
-  $('#rankedSeg').classList.toggle('readonly', pp);
-  if (pp) createOpts.ranked = false;
+  $('#rankedSeg').classList.toggle('readonly', !RANKABLE[g]);
+  if (!RANKABLE[g]) createOpts.ranked = false;
   renderMaxSeg();
   renderRankedSeg();
   renderRankedHint();
   if (pp) $('#rankedHint').textContent = 'Tischtennis online: genau 2 Spieler, ohne Wertung.';
+  if (g === 'basketball') $('#rankedHint').textContent = 'Basketball online: bis zu 8 Spieler, ohne Wertung.';
 }
 for (const b of $$('#online [data-game]')) b.addEventListener('click', () => { createOpts.game = b.dataset.game; renderCreateGame(); });
 renderVisHint();
@@ -751,9 +800,10 @@ async function refreshLobbies() {
       const open = l.status === 'open' && l.count < l.max;
       const state = l.status !== 'open' ? 'Spiel läuft' : l.count >= l.max ? 'Voll' : 'Offen';
       const pp = l.game === 'pingpong';
+      const hb = l.game === 'basketball';
       return `<li class="lobby-item ${open ? '' : 'closed'}">
-        <span class="lobby-ico">${pp ? artSvg('pingpong') : PIN_MARK}</span>
-        <div class="lobby-main"><span class="nm">${esc(l.name)}</span><span class="meta">${l.ranked ? `<span class="tag ranked">${icon('trophy')}Ranked</span>` : ''}${pp ? 'Tischtennis' : 'Bowling'} · ${esc(l.host || 'Unbekannt')} · ${pp ? `bis ${l.points || 11}` : l.frames === 5 ? '5 Frames' : '10 Frames'}</span></div>
+        <span class="lobby-ico">${pp || hb ? artSvg(l.game) : PIN_MARK}</span>
+        <div class="lobby-main"><span class="nm">${esc(l.name)}</span><span class="meta">${l.ranked ? `<span class="tag ranked">${icon('trophy')}Ranked</span>` : ''}${SPORTS[l.game] || 'Bowling'} · ${esc(l.host || 'Unbekannt')} · ${pp ? `bis ${l.points || 11}` : hb ? '25 Würfe' : l.frames === 5 ? '5 Frames' : '10 Frames'}</span></div>
         <span class="lobby-count"><b>${l.count}</b>/${l.max}</span>
         <span class="chip ${open ? 'ok' : ''}"><span class="dot"></span>${state}</span>
         <button class="btn btn-secondary btn-sm" data-join="${esc(l.code)}" ${open ? '' : 'disabled'}>Beitreten</button>
@@ -859,8 +909,8 @@ function renderRoom() {
   const host = online.isHost;
   $('#roomTitle').textContent = m.name;
   const pp = m.game === 'pingpong';
-  $('#roomEyebrow').textContent = `${m.ranked ? 'Ranked' : 'Online'} · ${pp ? 'Tischtennis' : 'Bowling'}${m.visibility === 'private' ? ' · Privat' : ''}`;
-  $('#roomFramesRow').classList.toggle('hidden', pp);
+  $('#roomEyebrow').textContent = `${m.ranked ? 'Ranked' : 'Online'} · ${SPORTS[m.game] || 'Bowling'}${m.visibility === 'private' ? ' · Privat' : ''}`;
+  $('#roomFramesRow').classList.toggle('hidden', (m.game || 'bowling') !== 'bowling');
   $('#roomPointsRow').classList.toggle('hidden', !pp);
   renderRoomPoints();
   $('#lobbyCode').textContent = online.code;
@@ -1009,8 +1059,11 @@ function renderStats(u) {
   const cells = [['Spiele', st.games || 0], ['Siege', st.wins || 0], ['Bestes Spiel', st.best || '–'], ['Schnitt', avg], ['Strikes', st.strikes || 0], ['Spares', st.spares || 0]];
   const pp = u?.stats?.pingpong || {};
   const ppCells = [['Spiele', pp.games || 0], ['Siege', pp.wins || 0], ['Punkte', pp.points || 0], ['Schmetterbälle', pp.smashes || 0], ['Gewinnschläge', pp.winners || 0], ['Siege gegen CPU (Schwer)', pp.hardWins || 0]];
+  const hb = u?.stats?.basketball || {};
+  const hbCells = [['Spiele', hb.games || 0], ['Siege', hb.wins || 0], ['Bestes Spiel', hb.best ? `${hb.best}/25` : '–'],
+    ['Trefferquote', hb.shots ? `${Math.round((hb.made / hb.shots) * 100)} %` : '–'], ['Swishes', hb.swishes || 0], ['Perfekte Positionen', hb.perfect || 0]];
   const cell = ([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`;
-  $('#statsGrid').innerHTML = `<div class="stat-title">Bowling</div>${cells.map(cell).join('')}<div class="stat-title">Tischtennis</div>${ppCells.map(cell).join('')}`;
+  $('#statsGrid').innerHTML = `<div class="stat-title">Bowling</div>${cells.map(cell).join('')}<div class="stat-title">Tischtennis</div>${ppCells.map(cell).join('')}<div class="stat-title">Basketball</div>${hbCells.map(cell).join('')}`;
 }
 
 function renderRewards(u) {
@@ -1175,6 +1228,12 @@ function ppStroke(p, dirWorld, power) {
   pong.stroke(p.id, { stroke, power });
 }
 viewEl.addEventListener('pointerdown', (e) => {
+  if (game === hoops && mode === 'game') {
+    if (!controllingPlayer('local') || !hoops.canShoot()) return;
+    viewEl.setPointerCapture(e.pointerId);
+    hoops.chargeStart();
+    return;
+  }
   if (game === pong && mode === 'game') {
     if (!pong.localTarget()) return;
     viewEl.setPointerCapture(e.pointerId);
@@ -1207,6 +1266,7 @@ viewEl.addEventListener('pointermove', (e) => {
 });
 const endPointer = () => {
   ppSwipe.active = false;
+  if (game === hoops && hoops.charge) { hoops.chargeRelease(); return; }
   if (!pointer.active) return;
   const r = pointer.end(performance.now(), viewEl.clientHeight * 0.25);
   if (r.ok) game.throwBall({ ...r, sens: localSens }); else game.swingCancel(r.reason);
@@ -1225,9 +1285,17 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
+  if (game === hoops && mode === 'game' && k === ' ') {
+    e.preventDefault();
+    if (!e.repeat && controllingPlayer('local')) hoops.chargeStart();
+    return;
+  }
   if (['ArrowLeft', 'ArrowRight', 'a', 'd'].includes(k)) { held.add(k); e.preventDefault(); }
 });
-window.addEventListener('keyup', (e) => held.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+window.addEventListener('keyup', (e) => {
+  if (e.key === ' ' && game === hoops && hoops.charge) { e.preventDefault(); hoops.chargeRelease(); }
+  held.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+});
 setInterval(() => {
   if (!held.size || !controllingPlayer('local')) return;
   if (held.has('ArrowLeft')) game.nudge('x', -1);
@@ -1261,6 +1329,7 @@ function renderSport() {
   for (const b of $$('#lobby [data-game]')) b.classList.toggle('on', b.dataset.game === sport);
   $('#ppOptions').classList.toggle('hidden', sport !== 'pingpong');
   $('#bowlOptions').classList.toggle('hidden', sport !== 'bowling');
+  $('#hbOptions')?.classList.toggle('hidden', sport !== 'basketball');
   $('#lobbyTitle').textContent = SPORTS[sport];
   renderLobby();
   broadcast();

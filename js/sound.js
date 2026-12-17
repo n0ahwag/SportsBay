@@ -127,6 +127,59 @@ export class Sound {
     });
   }
 
+  /** Basketball: kind 'bounce' | 'rim' | 'board' | 'swish' | 'net' | 'throw' */
+  hoops(kind, strength = 0.6) {
+    if (!this.ready) return;
+    const ctx = this.ctx, now = ctx.currentTime;
+    const s = Math.max(0.05, Math.min(1, strength));
+    const tone = (type, f0, f1, vol, dur, at = 0) => {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, now + at);
+      o.frequency.exponentialRampToValueAtTime(f1, now + at + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now + at);
+      g.gain.exponentialRampToValueAtTime(vol, now + at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + at + dur);
+      o.connect(g).connect(this.master);
+      o.start(now + at);
+      o.stop(now + at + dur + 0.02);
+    };
+    const noise = (type, f, q, vol, dur, attack = 0.003) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      const bp = ctx.createBiquadFilter();
+      bp.type = type; bp.frequency.value = f; bp.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(vol, now + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(bp).connect(g).connect(this.master);
+      src.start(now, Math.random());
+      src.stop(now + dur + 0.02);
+    };
+    if (kind === 'bounce') {
+      // dumpfes „Plopp“ auf dem Hartplatz
+      tone('sine', 150, 70, 0.45 * s, 0.16);
+      noise('bandpass', 900, 1.2, 0.18 * s, 0.07);
+    } else if (kind === 'rim') {
+      // metallisches Klingen mit unharmonischen Obertönen
+      tone('triangle', 520, 505, 0.16 * s, 0.55);
+      tone('sine', 1290, 1270, 0.09 * s, 0.45);
+      tone('sine', 2210, 2190, 0.05 * s, 0.3);
+      noise('highpass', 3000, 0.7, 0.1 * s, 0.05);
+    } else if (kind === 'board') {
+      tone('sine', 210, 120, 0.3 * s, 0.18);
+      noise('bandpass', 700, 0.9, 0.2 * s, 0.12);
+    } else if (kind === 'swish' || kind === 'net') {
+      // Rascheln des Netzes
+      noise('bandpass', kind === 'swish' ? 4200 : 3000, 0.8, 0.22, 0.32, 0.04);
+      noise('highpass', 6500, 0.5, 0.08, 0.22, 0.03);
+    } else if (kind === 'throw') {
+      noise('bandpass', 1400, 0.6, 0.05, 0.25, 0.08);
+    }
+  }
+
   /** Tischtennis: kind 'paddle' | 'table' | 'net' | 'floor' */
   pong(kind, strength = 0.6) {
     if (!this.ready) return;

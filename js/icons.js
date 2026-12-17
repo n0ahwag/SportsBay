@@ -75,6 +75,9 @@ const art = {
   pingpong: `<g transform="rotate(-25 24 26)"><circle cx="24" cy="22" r="14" fill="#ef4b5f"/><rect x="21" y="34" width="6" height="18" rx="3" fill="#c98a4b"/></g>
     <g transform="rotate(25 40 30)"><circle cx="40" cy="26" r="14" fill="#2f86e0"/><rect x="37" y="38" width="6" height="18" rx="3" fill="#c98a4b"/></g>
     <circle cx="32" cy="12" r="5" fill="#fff" stroke="#e8e0d0" stroke-width="1"/>`,
+  basketball: `<circle cx="31" cy="34" r="23" fill="#f07a2e"/><circle cx="31" cy="34" r="23" fill="none" stroke="#c4561a" stroke-width="1.5"/>
+    <path d="M31 11v46M8 34h46M15.5 17.5c7.5 7 9 25 1 33.5M46.5 17.5c-7.5 7-9 25-1 33.5" stroke="#3a1d0c" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <ellipse cx="23" cy="24" rx="7" ry="5" fill="#fff" opacity="0.28"/>`,
   frisbee: `<ellipse cx="34" cy="34" rx="22" ry="12" transform="rotate(-18 34 34)" fill="#ff8a1f"/><ellipse cx="34" cy="31" rx="15" ry="7" transform="rotate(-18 34 31)" fill="#ffb45e"/>
     <path d="M6 44c4-2 8-2 12 0M4 38c4-2 8-2 12 0" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity="0.8"/>`,
   ball: `<circle cx="32" cy="32" r="26" fill="#fff"/><path d="M32 6a26 26 0 0 1 22 12L32 32z" fill="#ef4b5f"/><path d="M58 32a26 26 0 0 1-10 20L32 32z" fill="#2f86e0"/><path d="M28 58a26 26 0 0 1-20-14l24-12z" fill="#ffc21a"/><path d="M6 30A26 26 0 0 1 18 10l14 22z" fill="#3fb562"/><circle cx="32" cy="32" r="26" fill="none" stroke="#dfe6ee" stroke-width="2"/><circle cx="24" cy="20" r="6" fill="#fff" opacity="0.5"/>`,

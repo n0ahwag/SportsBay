@@ -58,10 +58,11 @@ export class OnlineSession {
       const code = randomCode();
       const metaRef = fb.ref(db, `lobbies/${code}/meta`);
       const pp = settings.game === 'pingpong';
+      const game = ['pingpong', 'basketball', 'tennis'].includes(settings.game) ? settings.game : 'bowling';
       const meta = {
-        name: settings.name, host: sid, visibility: settings.visibility, game: pp ? 'pingpong' : 'bowling',
-        frames: settings.ranked && !pp ? 10 : settings.frames, max: pp ? 2 : settings.max, status: 'open', created: fb.serverTimestamp(),
-        ranked: !!settings.ranked && !pp,
+        name: settings.name, host: sid, visibility: settings.visibility, game,
+        frames: game !== 'bowling' ? 10 : settings.ranked ? 10 : settings.frames, max: pp ? 2 : settings.max, status: 'open', created: fb.serverTimestamp(),
+        ranked: !!settings.ranked && game === 'bowling',
       };
       if (pp) meta.points = [5, 11, 21].includes(settings.points) ? settings.points : 11;
       const res = await fb.runTransaction(metaRef, (cur) => (cur ? undefined : meta), { applyLocally: false }).catch(() => null);

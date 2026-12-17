@@ -85,7 +85,7 @@
           "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
           "host": { ".validate": "newData.isString() && newData.val().length <= 80" },
           "visibility": { ".validate": "newData.val() === 'public' || newData.val() === 'private'" },
-          "game": { ".validate": "newData.val() === 'bowling' || newData.val() === 'pingpong'" },
+          "game": { ".validate": "newData.val() === 'bowling' || newData.val() === 'pingpong' || newData.val() === 'basketball' || newData.val() === 'tennis'" },
           "points": { ".validate": "newData.val() === 5 || newData.val() === 11 || newData.val() === 21" },
           "frames": { ".validate": "newData.val() === 5 || newData.val() === 10" },
           "max": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 8" },

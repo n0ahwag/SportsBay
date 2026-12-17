@@ -36,6 +36,7 @@ let sens = SENS[localStorage.getItem('sb-sens')] ? localStorage.getItem('sb-sens
 let net = null;
 let lastJoinStatus = '';
 let state = null;
+let sportNow = 'bowling';
 let wakeLock = null;
 
 $('#room').value = (params.get('r') || '').toUpperCase();
@@ -134,6 +135,10 @@ function onMessage(msg) {
   if (msg.t === 'buzz') { navigator.vibrate?.(BUZZ[msg.kind] || 30); return; }
   if (msg.t === 'pphit') { ppFeedback(msg); return; }
   if (msg.t === 'thrown') {
+    if (msg.ideal !== undefined) {
+      $('#feedback').innerHTML = `Kraft <b>${msg.power} %</b> · ${hoopsVerdict(msg.power / 100, msg.ideal)}<br>Ziel: etwa ${msg.ideal} % · ${dirHtml(msg.dir)}`;
+      return;
+    }
     $('#feedback').innerHTML = `<b>${msg.kmh} km/h</b> · ${dirHtml(msg.dir)}<br>${spinText(msg.spin)}`;
   }
 }
@@ -146,8 +151,11 @@ function render() {
   const s = state;
   if (!s) return;
   const pp = s.sport === 'pingpong' || s.game?.kind === 'pingpong';
+  const hb = s.sport === 'basketball' || s.game?.kind === 'basketball';
+  sportNow = pp ? 'pingpong' : hb ? 'basketball' : 'bowling';
   for (const el of document.querySelectorAll('.only-pp')) el.classList.toggle('hidden', !pp);
-  for (const el of document.querySelectorAll('.only-bowling')) el.classList.toggle('hidden', pp);
+  for (const el of document.querySelectorAll('.only-bowling')) el.classList.toggle('hidden', pp || hb);
+  for (const el of document.querySelectorAll('.only-hoops')) el.classList.toggle('hidden', !hb);
   paddle.enabled = pp && hasGyro && !forceSwipe && !!s.you && s.mode !== 'over';
   renderHand();
   $('#remote').classList.toggle('hidden', !(s.you && s.mode !== 'game'));
@@ -196,6 +204,7 @@ function render() {
   const g = s.game;
   $('#ppPlay').classList.toggle('hidden', g.kind !== 'pingpong');
   if (g.kind === 'pingpong') { renderPong(s, g); return; }
+  if (g.kind === 'basketball') { renderHoops(s, g); return; }
   $('#feedback').classList.remove('hidden');
   const mine = g.turn && g.turn.playerId === s.you.id;
   const banner = $('#turnBanner');
@@ -214,6 +223,41 @@ function render() {
   setThrowZone(s.canControl, 'game');
   $('#scoresMini').innerHTML = g.players.map((p) =>
     `<li class="${g.turn && p.id === g.turn.playerId ? 'cur' : ''}"><span class="avatar sm" style="--c:${p.color}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}</span><b>${p.total}</b></li>`).join('');
+}
+
+// ---------- Basketball ----------
+
+function renderHoops(s, g) {
+  $('#feedback').classList.remove('hidden');
+  const mine = g.turn && g.turn.playerId === s.you.id;
+  const banner = $('#turnBanner');
+  const where = g.turn ? `Position ${g.turn.spot}/5 · Ball ${g.turn.ball}/5` : '';
+  if (g.phase === 'over') {
+    banner.innerHTML = '<span class="eyebrow">Basketball</span><div class="title">Fertig</div>';
+    banner.className = 'banner';
+  } else if (s.canControl) {
+    banner.innerHTML = `<span class="eyebrow">${where}</span><div class="title">${mine ? 'Du bist dran – werfen!' : `Für ${esc(g.turn.name)} werfen`}</div>`;
+    banner.className = 'banner go';
+  } else if (g.turn) {
+    banner.innerHTML = mine
+      ? `<span class="eyebrow">${where}</span><div class="title">${esc(g.lastText || 'Ball fliegt …')}</div>`
+      : `<span class="eyebrow">${where}${g.turn.local === false ? ' · anderer Bildschirm' : ''}</span><div class="title">${esc(g.turn.name)} ist dran</div>`;
+    banner.className = 'banner';
+  }
+  $('#aim').classList.add('hidden');
+  setThrowZone(s.canControl, 'game');
+  $('#scoresMini').innerHTML = g.players.map((p) =>
+    `<li class="${g.turn && p.id === g.turn.playerId ? 'cur' : ''}"><span class="avatar sm" style="--c:${p.color}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}</span><b>${p.total}</b></li>`).join('');
+}
+
+/** Wurfkraft beim Basketball: lockeres Schnippen aus dem Handgelenk (Gyroskop) oder Wischen */
+function hoopsPower(r) {
+  if (useSwipe()) return r.power;
+  return Math.max(0, Math.min(1, ((r.forward || 0) - 140) / (880 - 140)));
+}
+function hoopsVerdict(power, ideal = 50) {
+  const d = power * 100 - ideal;
+  return Math.abs(d) <= 5 ? '<span class="dir good">perfekt</span>' : d < 0 ? '<span class="dir bad">zu schwach</span>' : '<span class="dir bad">zu stark</span>';
 }
 
 // ---------- Tischtennis ----------
@@ -323,7 +367,7 @@ function setThrowZone(on, kind) {
   $('#holdBtn').querySelector('.lbl').textContent = useSwipe() ? 'Wischen' : 'Halten';
   $('#holdBtn').querySelector('.sub').textContent = useSwipe()
     ? 'drücken · nach unten ziehen · nach oben schnippen'
-    : 'ausholen · schwingen · loslassen';
+    : sportNow === 'basketball' ? 'anwinkeln · nach vorne-oben schnippen · loslassen' : 'ausholen · schwingen · loslassen';
   if (!on) abortSwing();
 }
 
@@ -362,13 +406,23 @@ const release = () => {
   clearInterval(armTimer);
   armTimer = null;
   const r = useSwipe() ? swipe.end(performance.now(), window.innerHeight * 0.22) : gyro.end(performance.now());
-  const out = zoneMode === 'practice' ? $('#practiceOut') : $('#feedback');
+  const out = zoneMode === 'practice' ? (sportNow === 'basketball' ? $('#hbPractice') : $('#practiceOut')) : $('#feedback');
   if (!r.ok) {
-    out.textContent = 'Zu schwach – kräftiger nach vorne schwingen und dabei loslassen!';
+    out.textContent = sportNow === 'basketball' ? 'Nicht erkannt – Hand erst nach hinten anwinkeln, dann nach vorne schnippen und dabei loslassen.' : 'Zu schwach – kräftiger nach vorne schwingen und dabei loslassen!';
     if (zoneMode === 'game') net?.send({ t: 'swing', s: 'cancel', reason: r.reason });
     return;
   }
   navigator.vibrate?.(30);
+  if (sportNow === 'basketball') {
+    const power = hoopsPower(r);
+    if (zoneMode === 'practice') {
+      $('#hbPractice').innerHTML = `Kraft <b>${Math.round(power * 100)} %</b> · ${hoopsVerdict(power)}<br>${dirHtml(r.dir)}`;
+    } else {
+      out.textContent = 'Geworfen!';
+      net?.send({ t: 'throw', power: Math.round(power * 1000) / 1000, spin: 0, dir: r.dir, sens });
+    }
+    return;
+  }
   if (zoneMode === 'practice') {
     out.innerHTML = `Kraft <b>${Math.round(r.power * 100)} %</b> · ${dirHtml(r.dir)}<br>${spinText(r.spin)}`;
   } else {

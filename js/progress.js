@@ -65,6 +65,14 @@ export function gameXp(r) {
     if (r.players > 1 && r.place === 1) parts.push([r.cpu === 'hard' ? 'Sieg gegen CPU (Schwer)' : 'Sieg', r.cpu === 'hard' ? 60 : r.cpu === 'easy' ? 25 : 40]);
     return { total: Math.min(parts.reduce((a, p) => a + p[1], 0), 600), parts };
   }
+  if (r.game === 'basketball') {
+    parts.push(['Spiel beendet', 30]);
+    if (r.score) parts.push([`${r.score} Treffer`, r.score * 4]);
+    if (r.swishes) parts.push([`${r.swishes} × Swish`, r.swishes * 2]);
+    if (r.perfect) parts.push([`${r.perfect} × 5 von 5`, r.perfect * 15]);
+    if (r.players > 1 && r.place === 1) parts.push(['Sieg', 40]);
+    return { total: Math.min(parts.reduce((a, p) => a + p[1], 0), 600), parts };
+  }
   const full = r.frames !== 5;
   parts.push(['Spiel beendet', full ? 50 : 25]);
   if (r.strikes) parts.push([`${r.strikes} × Strike`, r.strikes * 10]);
@@ -155,9 +163,11 @@ export const QUESTS = [
   { id: 'win1', kind: 'win', target: 1, xp: 70, text: 'Gewinne ein Spiel gegen andere' },
   { id: 'online1', kind: 'online', target: 1, xp: 60, text: 'Spiele ein Online-Spiel' },
   { id: 'double1', kind: 'double', target: 1, xp: 70, text: 'Wirf zwei Strikes hintereinander' },
+  { id: 'hoops12', kind: 'hoops', target: 12, xp: 70, text: 'Triff 12 Körbe in einem Basketball-Spiel' },
+  { id: 'swish3', kind: 'swish', target: 3, xp: 60, text: 'Wirf 3 Swishes beim Basketball' },
 ];
 export const DAILY_BONUS = 100;
-export const QUEST_ICONS = { strikes: 'bolt', spares: 'check', games: 'play', score: 'star', win: 'crown', online: 'globe', double: 'bolt' };
+export const QUEST_ICONS = { strikes: 'bolt', spares: 'check', games: 'play', score: 'star', win: 'crown', online: 'globe', double: 'bolt', hoops: 'trophy', swish: 'star' };
 
 /** Heutiges Datum (Gerätezeit) als 2026-12-14 */
 export function todayKey(d = new Date()) {
@@ -218,7 +228,7 @@ export function questState(daily, day = todayKey()) {
 
 /**
  * Ergebnis eines Spiels auf die Aufgaben anwenden.
- * r: { score, strikes, spares, doubles, won, online, frames }
+ * r: { score, strikes, spares, doubles, won, online, frames, hoops, swishes }
  * Liefert { daily, completed: [Aufgaben], bonus: bool, xp }
  */
 export function applyQuests(daily, r, day = todayKey()) {
@@ -236,6 +246,8 @@ export function applyQuests(daily, r, day = todayKey()) {
     else if (q.kind === 'win') v = old + (r.won ? 1 : 0);
     else if (q.kind === 'online') v = old + (r.online ? 1 : 0);
     else if (q.kind === 'double') v = old + (r.doubles || 0);
+    else if (q.kind === 'hoops') v = Math.max(old, r.hoops || 0);
+    else if (q.kind === 'swish') v = old + (r.swishes || 0);
     next.p[q.id] = Math.min(v, 100000);
     if (!next.done[q.id] && v >= q.target) { next.done[q.id] = true; completed.push(q); }
   }
