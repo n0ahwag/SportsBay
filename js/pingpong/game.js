@@ -22,7 +22,12 @@ function gauss() { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v 
 
 // Wie schwer ist der ankommende Ball zurückzuspielen? (vervielfacht die Fehlerquote)
 const PRESSURE = { serve: 1, push: 0.8, drive: 1, attack: 1.8, smash: 3, mishit: 0.6 };
-export const SMASH_HIGH = 0.42; // ab dieser Höhe über dem Tisch (m) ist ein Schmetterball möglich
+export const SMASH_HIGH = 0.42;
+// Spieltempo: Ein Ballwechsel startet langsam und wird mit jedem Schlag schneller (1 = volle Geschwindigkeit)
+export const SPEED = { start: 0.55, step: 0.04, max: 1 };
+const speedFor = (hits) => Math.min(SPEED.max, SPEED.start + Math.max(0, hits - 1) * SPEED.step);
+const SLOWMO = 0.3;      // Zeitlupe bei Schmetterball-Chance
+const SLOWMO_SPAN = 0.4; // s Spielzeit vor und nach dem idealen Treffmoment // ab dieser Höhe über dem Tisch (m) ist ein Schmetterball möglich
 const STROKE = { fh: 'Vorhand', bh: 'Rückhand' };
 const TYPE = { smash: 'Schmetterball', attack: 'Angriff', drive: 'Konter', push: 'Schupf', mishit: 'Verschlagen', serve: 'Aufschlag' };
 
@@ -40,6 +45,8 @@ export class PongGame {
     this.phase = 'idle';
     this.time = 0;
     this.acc = 0;
+    this.speed = SPEED.start;
+    this.slow = 1;
     this.active = true;
     this.lastText = '';
     this.loop = this.loop.bind(this);
@@ -49,6 +56,8 @@ export class PongGame {
   // Für die gemeinsame Steuerung in app.js (Bowling-Begriffe): hier gibt es keinen „Spieler am Zug“
   get cur() { return null; }
   get isRemote() { return false; }
+  /** Spielzeit pro echter Sekunde (Tempo des Ballwechsels × Zeitlupe) */
+  get rate() { return this.speed * this.slow; }
 
   setActive(on) {
     this.active = on;
@@ -92,6 +101,8 @@ export class PongGame {
     this.win = null;
     this.cpuHit = null;
     this.hud.root.classList.remove('pp');
+    this.slow = 1;
+    document.body.classList.remove('pp-slowmo');
   }
 
   updatePlayer(id, data) {
@@ -115,6 +126,7 @@ export class PongGame {
 
   beginServe() {
     this.phase = 'serve';
+    this.speed = SPEED.start;
     this.win = null;
     this.cpuHit = null;
     this.rally = null;
@@ -167,7 +179,7 @@ export class PongGame {
     if (!pl || pl.cpu || !pl.local) return null;
     const stroke = data.stroke === 'bh' ? 'bh' : 'fh';
     const power = clamp(Number(data.power) || 0, 0, 1);
-    const now = this.time - clamp(Number(data.lat) || 0, 0, 0.2);
+    const now = this.time - clamp(Number(data.lat) || 0, 0, 0.2) * this.rate;
     if (this.phase === 'serve' && this.server === pl) {
       if (this.time - this.serveSince < 0.5) return { kind: 'wait' };
       this.view.swing(pl.side, stroke, power);
@@ -237,7 +249,7 @@ export class PongGame {
     const qq = incoming === 'smash' ? q0 * 0.8 : q0;
     let type;
     if (wrong || qq <= 0.3) type = 'mishit';
-    else if (high >= SMASH_HIGH && power >= 0.6 && qq >= 0.55) type = 'smash';
+    else if ((high >= SMASH_HIGH || win.high >= SMASH_HIGH) && power >= 0.6 && qq >= 0.55) type = 'smash';
     else if (power >= 0.72 && qq >= 0.8) type = 'attack';
     else if (power < 0.33) type = 'push';
     else type = 'drive';
@@ -302,6 +314,7 @@ export class PongGame {
     const hits = shot.serve ? 1 : (this.rally?.hits || 0) + 1;
     this.rally = { hitter: shot.side, need: shot.serve ? [shot.side, opp] : [opp], idx: 0, serve: !!shot.serve, net: false, hits };
     this.longest = Math.max(this.longest, hits);
+    this.speed = speedFor(hits);
     if (!shot.serve) pl.hits++;
     if (shot.lh?.type === 'smash') pl.smashes++;
     if (this.win) this.win.done = true;
@@ -342,7 +355,7 @@ export class PongGame {
       const e = this.evBuf.get(this.evN + 1);
       this.evBuf.delete(this.evN + 1);
       this.evN++;
-      if (e.k === 'shot') this.applyShot(e, clamp(this.owd + (e.via === 'fb' ? 0.08 : 0), 0, 0.35));
+      if (e.k === 'shot') this.applyShot(e, clamp(this.owd + (e.via === 'fb' ? 0.08 : 0), 0, 0.35) * speedFor(this.rally?.hits ?? 0));
       else if (e.k === 'point') this.applyPoint(e);
     }
   }
@@ -390,10 +403,13 @@ export class PongGame {
     const fh = this.fhSign(pl);
     const rel = hp.p[0] * fh;
     const need = rel > 0.12 ? 'fh' : rel < -0.12 ? 'bh' : 'any';
-    this.win = { side, t: this.time + hp.t, p: hp.p, high: hp.high, need, done: false };
+    // Hoher Ball für einen Spieler an diesem Bildschirm: lila Ring und kurze Zeitlupe
+    const smash = hp.high >= SMASH_HIGH && !pl.cpu && pl.local;
+    this.win = { side, t: this.time + hp.t, p: hp.p, high: hp.high, need, done: false, smash };
     // Figur läuft so hin, dass der Ball auf der passenden Körperseite ankommt
     this.view.moveTo(side, hp.p[0] - fh * (need === 'bh' ? -0.32 : 0.42));
     if (pl.cpu) this.planCpu();
+    else if (smash) this.info('Schmetterball-Chance! Fest schlagen!');
     else if (w0Smash(this.lastHit)) this.info('Schmetterball kommt!');
   }
 
@@ -529,7 +545,10 @@ export class PongGame {
     const dt = Math.min(0.05, (ts - (this.last || ts)) / 1000);
     this.last = ts;
     if (!this.active) return;
-    this.acc += dt;
+    const w = this.win;
+    const slowTarget = w && w.smash && !w.done && this.phase === 'rally' && Math.abs(this.time - w.t) < SLOWMO_SPAN ? SLOWMO : 1;
+    this.slow += (slowTarget - this.slow) * (1 - Math.exp(-dt * (slowTarget < 1 ? 14 : 6)));
+    this.acc += dt * this.rate;
     while (this.acc >= STEP) {
       this.acc -= STEP;
       this.time += STEP;
@@ -554,7 +573,9 @@ export class PongGame {
       ballVisible: this.phase !== 'idle',
       inFlight: this.phase === 'rally',
       ready,
+      smash: !!(w && w.smash && !w.done && this.phase === 'rally'),
     });
+    document.body.classList.toggle('pp-slowmo', this.slow < 0.7);
   }
 
   tick() {

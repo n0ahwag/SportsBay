@@ -38,6 +38,9 @@ Falls die Kurve in die falsche Richtung geht: am Handy ⚙︎ → **Drall-Richtu
 eingeben). Außerhalb des Spiels zeigt das Handy ein Steuerkreuz mit **A** (Auswählen) und **B** (Zurück); die Auswahl
 am Bildschirm ist gelb umrandet. Am Laptop gehen auch Pfeiltasten, Enter und Esc.
 
+Alle Spiele laufen in der **Ich-Perspektive** (First Person): Du siehst Bahn bzw. Tisch aus den Augen deiner Figur, beim Tischtennis mit deinem Schläger im Bild.
+Spielen zwei an einem Bildschirm, zeigt die Kamera die Sicht von Spieler A.
+
 ## Tischtennis
 
 1. In **Lokal spielen** oben die Kachel **Tischtennis** wählen.
@@ -55,8 +58,10 @@ am Bildschirm ist gelb umrandet. Am Laptop gehen auch Pfeiltasten, Enter und Esc
      Kommt ein hoher Ball, gibt **fest** einen **Schmetterball**, der kaum zurückkommt.
    - **Früh** geschlagen geht der Ball diagonal, **spät** geschlagen eher gerade (longline). Wer zu früh schwingt, darf nochmal.
    - Der Ball leuchtet auf, wenn er schlagbereit ist (grün = genau jetzt).
+   - Jeder Ballwechsel beginnt **langsam** (gut 55 % Tempo) und wird mit jedem Schlag schneller, bis zum vollen Tempo.
+   - **Schmetterball-Chance:** Kommt ein hoher Ball, erscheint ein **lila Ring** um den Ball und das Spiel läuft kurz in **Zeitlupe**. Jetzt fest schlagen.
 5. **Online:** Beim Erstellen der Lobby die Kachel **Tischtennis** wählen. Es spielen genau 2 Spieler (an zwei Bildschirmen oder beide an einem).
-   Jeder sieht das Spiel von seiner Seite des Tisches.
+   Jeder sieht das Spiel aus den Augen seines Spielers.
 6. Erkennt das Handy Vorhand und Rückhand vertauscht: ⚙︎ → **Vorhand und Rückhand vertauscht erkannt**.
 
 Ohne Handy: am Bildschirm schnell **seitlich wischen**. Die Richtung bestimmt Vorhand oder Rückhand, das Tempo die Kraft.

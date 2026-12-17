@@ -291,7 +291,8 @@ export class LaneScene {
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     // Hochformat (iPad hochkant): etwas mehr Sichtfeld
-    this.camera.fov = w / h < 1 ? 68 : 50;
+    this.baseFov = w / h < 1 ? 74 : 58;
+    this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
   }
 
@@ -442,6 +443,14 @@ export class LaneScene {
   setPlayer(color, skin = 'classic') {
     if (this.avatar) this.scene.remove(this.avatar);
     this.avatar = makeAvatar(color);
+    // Ich-Perspektive: vom eigenen Körper sieht man nur den Wurfarm
+    const arm = this.avatar.userData.arm;
+    this.avatar.traverse((m) => {
+      if (!m.isMesh) return;
+      let o = m, inArm = false;
+      while (o) { if (o === arm) { inArm = true; break; } o = o.parent; }
+      if (!inArm) m.visible = false;
+    });
     this.scene.add(this.avatar);
     const key = BALL_SKINS[skin] ? skin : `classic:${color}`;
     if (!this.ballTextures.has(key)) this.ballTextures.set(key, ballTexture(color, skin));
@@ -491,6 +500,12 @@ export class LaneScene {
       av.rotation.set(-0.25 * this.lunge, -aRad, 0);
     }
 
+    // Ich-Perspektive: Kamera in den Augen der Spielfigur. Nach dem Wurf bleibt sie stehen,
+    // schaut der Kugel hinterher und zoomt auf die Pins.
+    const eyeX = (av ? av.position.x : aim.x - 0.25) + 0.05;
+    const eyeY = 1.5 - 0.2 * (this.lunge || 0);
+    const eyeZ = (av ? av.position.z : 0.75) + 0.02;
+    let fovK = 1;
     if (mode === 'aim') {
       // Kugel in der Hand
       if (av) {
@@ -501,24 +516,30 @@ export class LaneScene {
       this.aimGroup.visible = true;
       this.aimGroup.position.set(aim.x, 0, 0.1);
       this.aimGroup.rotation.y = -aRad;
-      this.camPos.set(aim.x * 0.7 + 0.35, 1.7, 3.9);
-      this.camLook.set(aim.x * 0.5 + Math.sin(aRad) * 5, 0.0, -10);
+      this.camPos.set(eyeX, eyeY, eyeZ);
+      this.camLook.set(aim.x + Math.sin(aRad) * 6, 0.05, -6 * Math.cos(aRad));
     } else {
       this.aimGroup.visible = false;
       const b = phys.ball.position;
+      this.camPos.set(eyeX, eyeY, eyeZ);
       if (mode === 'roll' && b.z > -14.2) {
-        this.camPos.set(b.x * 0.5, 0.75, Math.min(3.5, b.z + 3.2));
-        this.camLook.set(b.x * 0.4, 0.1, b.z - 6);
+        this.camLook.set(b.x * 0.6, 0.05, Math.min(-4, b.z - 4));
+        fovK = 1 - Math.min(0.4, Math.max(0, -b.z / 14) * 0.4);
       } else {
-        this.camPos.set(0, 1.05, -15.4);
-        this.camLook.set(0, 0.12, -18.8);
+        this.camLook.set(0, 0.25, -18.7);
+        fovK = 0.42;
       }
     }
     const kk = mode === 'pins' ? k * 0.8 : k * 1.6;
-    this.camera.position.lerp(this.camPos, Math.min(1, kk));
+    this.camera.position.lerp(this.camPos, Math.min(1, k * 3));
     this.lookCur ??= this.camLook.clone();
     this.lookCur.lerp(this.camLook, Math.min(1, kk));
     this.camera.lookAt(this.lookCur);
+    const fov = (this.baseFov || 58) * fovK;
+    if (Math.abs(this.camera.fov - fov) > 0.05) {
+      this.camera.fov += (fov - this.camera.fov) * Math.min(1, k * 1.2);
+      this.camera.updateProjectionMatrix();
+    }
 
     this.syncPhysics(phys);
     this.renderer.render(this.scene, this.camera);

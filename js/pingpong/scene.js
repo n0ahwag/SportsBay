@@ -206,6 +206,7 @@ export class PongScene {
     this.camPos = new THREE.Vector3(0, 2.1, 4.4);
     this.camLook = new THREE.Vector3(0, 0.75, -1.1);
     this.camera.position.copy(this.camPos);
+    this.scene.add(this.camera); // Kamera im Szenengraph: der eigene Schläger hängt an ihr
     this.view = 'single';
 
     this.buildWorld();
@@ -243,7 +244,7 @@ export class PongScene {
     if (!w || !h) return;
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
-    this.camera.fov = w / h < 1 ? 66 : 48;
+    this.camera.fov = w / h < 1 ? 78 : 62;
     this.camera.updateProjectionMatrix();
   }
 
@@ -369,22 +370,33 @@ export class PongScene {
     }
   }
 
-  /** 'single': Kamera hinter Spieler A (der dann halb durchsichtig ist), 'duo': etwas höher für zwei Spieler */
+  /** Ich-Perspektive aus den Augen des Spielers auf Seite `side`. Vom eigenen Körper sieht man nur Hand und Schläger. */
   setView(v, side = 'A') {
     this.view = v;
     this.camSide = side;
-    this.camSign = side === 'B' ? -1 : 1; // Bildschirm rechts = Welt +x (hinter A) oder -x (hinter B)
+    this.camSign = side === 'B' ? -1 : 1; // Bildschirm rechts = Welt +x (Blick von A) oder -x (Blick von B)
     const a = this.players[side];
     if (!a) return;
-    a.obj.traverse((m) => {
-      if (!m.isMesh) return;
-      m.material = m.material.clone();
-      m.material.transparent = true;
-      m.material.opacity = v === 'single' ? 0.5 : 0.85;
-      m.material.depthWrite = true;
-      m.castShadow = true;
-    });
-    a.obj.renderOrder = 2;
+    a.obj.traverse((m) => { if (m.isMesh) m.visible = false; });
+    // Eigener Schläger als „Hand im Bild“ unten an der Kamera (Griff unten, Schlagfläche zum Netz)
+    for (const old of this.vmGroups || []) this.camera.remove(old);
+    const vm = new THREE.Group();
+    const tilt = new THREE.Group();
+    const flip = new THREE.Group();
+    flip.rotation.x = Math.PI;
+    tilt.rotation.y = Math.PI / 2;
+    const paddle = a.obj.userData.paddle;
+    paddle.removeFromParent();
+    paddle.position.set(0, 0, 0);
+    paddle.rotation.set(0, 0, 0);
+    paddle.traverse((m) => { if (m.isMesh) { m.visible = true; m.castShadow = false; } });
+    flip.add(paddle);
+    tilt.add(flip);
+    vm.add(tilt);
+    this.camera.add(vm);
+    this.vmGroups = [vm];
+    a.vm = { group: vm, tilt };
+    this.camera.position.set(0, 1.5, this.camSign * (HL + 0.7));
   }
 
   /** Schlagbewegung abspielen: stroke 'fh' | 'bh', power 0..1 */
@@ -402,11 +414,45 @@ export class PongScene {
   handPos(side, out = new THREE.Vector3()) {
     const p = this.players[side];
     if (!p) return out.set(0, T.H + 0.2, 0);
+    if (p.vm) {
+      // Ich-Perspektive: Ball gut sichtbar vor dir, auf der Seite der freien Hand
+      this.camera.updateMatrixWorld(true);
+      return this.camera.localToWorld(out.set(-p.armSide * 0.16, -0.2, -0.62));
+    }
     p.obj.updateMatrixWorld(true);
     return p.obj.userData.arms[-p.armSide].hand.getWorldPosition(out);
   }
 
+  /** Eigener Schläger im Bild: Ruhe rechts unten (Linkshänder links), Schwung quer durchs Bild */
+  poseViewModel(p, dt) {
+    const m = p.armSide;
+    let x = 0.27 * m, y = -0.27, z = -0.55, yaw = 0, roll = -0.25 * m;
+    if (p.swing) {
+      p.swing.t += dt;
+      const u = Math.min(1, p.swing.t / 0.32);
+      const amp = 0.75 + p.swing.power * 0.5;
+      const back = u < 0.22 ? u / 0.22 : Math.max(0, 1 - (u - 0.22) / 0.2);
+      const thru = u < 0.22 ? 0 : (u - 0.22) / 0.78;
+      const ease = thru * thru * (3 - 2 * thru);
+      if (p.swing.stroke === 'fh') {
+        // Vorhand: von außen quer vor den Körper
+        x = m * (0.27 + back * 0.12 - ease * 0.62 * amp);
+        yaw = m * (0.5 * back - 1.1 * ease);
+      } else {
+        // Rückhand: vom Körper nach außen, Schlagfläche gedreht
+        x = m * (0.27 - back * 0.4 - 0.4 + ease * 0.55 * amp);
+        yaw = m * (-0.6 * back + 0.9 * ease); roll = 0.35 * m; // Rückseite (schwarz) zeigt nach vorn
+      }
+      z = -0.55 - Math.sin(thru * Math.PI) * 0.18;
+      y = -0.27 + Math.sin(thru * Math.PI) * 0.08;
+      if (u >= 1) p.swing = null;
+    }
+    p.vm.group.position.set(x, y, z);
+    p.vm.tilt.rotation.set(0, Math.PI / 2 + yaw, roll);
+  }
+
   poseArm(p, dt) {
+    if (p.vm) { this.poseViewModel(p, dt); return; }
     const ud = p.obj.userData;
     const a = ud.arms[p.armSide];
     const free = ud.arms[-p.armSide];
@@ -474,25 +520,32 @@ export class PongScene {
       this.ring.position.copy(this.ball.position);
       this.ring.quaternion.copy(this.camera.quaternion);
       const r = st.ready || 0;
-      this.ring.material.opacity = r * 0.95;
-      this.ring.material.color.set(r > 0.8 ? '#7dff8a' : '#ffffff');
-      this.ring.scale.setScalar(1.8 - r * 0.8);
-      this.ball.material.emissiveIntensity = 0.15 + r * 0.6;
+      if (st.smash) {
+        // Schmetterball-Chance: pulsierender lila Ring
+        const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 70);
+        this.ring.material.opacity = 0.75 + pulse * 0.25;
+        this.ring.material.color.set('#b14cff');
+        this.ring.scale.setScalar(2.3 - r * 0.9 + pulse * 0.15);
+        this.ball.material.emissiveIntensity = 0.5 + r * 0.6;
+      } else {
+        this.ring.material.opacity = r * 0.95;
+        this.ring.material.color.set(r > 0.8 ? '#7dff8a' : '#ffffff');
+        this.ring.scale.setScalar(1.8 - r * 0.8);
+        this.ball.material.emissiveIntensity = 0.15 + r * 0.6;
+      }
     }
 
     // Kamera
+    // Ich-Perspektive: Augen der eigenen Figur, Blick über den Tisch
     const cs = this.camSign || 1;
     const pa = this.players[this.camSide || 'A'];
-    const fx = pa ? pa.x * 0.45 : 0;
-    if (this.view === 'single') {
-      this.camPos.set(fx, 2.55, cs * (HL + 2.75));
-      this.camLook.set(fx * 0.4, T.H - 0.3, -cs * HL * 0.4);
-    } else {
-      this.camPos.set(0, 3.2, HL + 3.4);
-      this.camLook.set(0, T.H - 0.2, -HL * 0.35);
-    }
+    const fx = pa ? pa.x : 0;
+    this.camPos.set(fx * 0.85, 1.5, cs * (HL + 0.7));
+    this.camLook.set(fx * 0.3, T.H - 0.05, -cs * HL * 0.55);
     this.camera.position.lerp(this.camPos, k);
-    this.camera.lookAt(this.camLook);
+    this.lookCur ??= this.camLook.clone();
+    this.lookCur.lerp(this.camLook, k);
+    this.camera.lookAt(this.lookCur);
     this.foam.position.z = -22.2 + Math.sin(performance.now() / 1400) * 0.5;
     this.renderer.render(this.scene, this.camera);
   }
