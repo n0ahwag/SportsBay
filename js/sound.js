@@ -180,6 +180,58 @@ export class Sound {
     }
   }
 
+  /** Tennis: Schlag (hit), Aufsprung (bounce), Netz (net), Bande (band), Hochwerfen (toss) */
+  tennis(kind, strength = 0.6) {
+    if (!this.ready) return;
+    const now = this.ctx.currentTime;
+    const s = Math.max(0.05, Math.min(1, strength));
+    const tone = (f0, f1, dur, vol, type = 'sine') => {
+      const o = this.ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, now);
+      o.frequency.exponentialRampToValueAtTime(f1, now + dur);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(vol, now + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      o.connect(g).connect(this.master);
+      o.start(now);
+      o.stop(now + dur + 0.02);
+    };
+    const noise = (type, f, q, dur, vol, f1 = f) => {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noise;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = type;
+      bp.frequency.setValueAtTime(f, now);
+      bp.frequency.exponentialRampToValueAtTime(f1, now + dur);
+      bp.Q.value = q;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(vol, now + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(bp).connect(g).connect(this.master);
+      src.start(now, Math.random());
+      src.stop(now + dur + 0.02);
+    };
+    if (kind === 'hit') {
+      // sattes „Plopp“ der Saiten
+      tone(420 + s * 160, 180, 0.09, 0.3 * (0.5 + s * 0.5));
+      noise('bandpass', 1900 + s * 900, 1.2, 0.05, 0.35 * (0.4 + s * 0.6));
+    } else if (kind === 'bounce') {
+      tone(190, 85, 0.08, 0.2 * (0.4 + s * 0.6));
+      noise('lowpass', 1100, 0.7, 0.05, 0.12 * (0.4 + s * 0.6));
+    } else if (kind === 'net') {
+      noise('bandpass', 650, 2, 0.22, 0.22, 380);
+      tone(140, 90, 0.12, 0.12, 'triangle');
+    } else if (kind === 'band') {
+      tone(120, 60, 0.12, 0.22);
+      noise('lowpass', 500, 0.7, 0.1, 0.12);
+    } else if (kind === 'toss') {
+      noise('bandpass', 1400, 1.5, 0.22, 0.06, 700);
+    }
+  }
+
   /** Tischtennis: kind 'paddle' | 'table' | 'net' | 'floor' */
   pong(kind, strength = 0.6) {
     if (!this.ready) return;

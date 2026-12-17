@@ -209,19 +209,25 @@ export class PongGame {
     p0[2] = s * Math.max(Math.abs(p0[2]), HL + 0.06);
     p0[1] = Math.max(p0[1], T.H + 0.12);
     const target = [rand(-HW + 0.2, HW - 0.2), T.H, -s * rand(0.55, HL - 0.2)];
-    const hs = 3.0 + power * 2.4;
     const dx = target[0] - p0[0], dz = target[2] - p0[2];
     const d = Math.hypot(dx, dz);
-    const vx = (dx / d) * hs, vz = (dz / d) * hs;
     const spin = 0.1 + power * 0.3;
+    // Gewünschtes Tempo zuerst; geht es so nicht (Ball wird in der Ich-Perspektive höher abgeworfen),
+    // etwas langsamer, bis der Aufschlag erst auf der eigenen und dann auf der anderen Seite aufspringt.
+    const base = 3.0 + power * 2.4;
     let best = null;
-    for (let vy = -3; vy <= 1.6; vy += 0.04) {
-      const ev = predict({ p: [...p0], v: [vx, vy, vz], spin, floorHits: 0, rest: false }, 2.5, 2);
-      if (ev.length < 2 || ev[0].type !== 'table' || ev[0].side !== pl.side || ev[1].type !== 'table' || ev[1].side !== opp) continue;
-      const err = Math.hypot(ev[1].p[0] - target[0], ev[1].p[2] - target[2]);
-      if (!best || err < best.err) best = { vy, err };
+    for (const hs of [base, base * 0.88, base * 0.76, base * 0.66, 2.4, 2.0, 1.7]) {
+      const vx = (dx / d) * hs, vz = (dz / d) * hs;
+      for (let vy = -3; vy <= 1.6; vy += 0.04) {
+        const ev = predict({ p: [...p0], v: [vx, vy, vz], spin, floorHits: 0, rest: false }, 2.5, 2);
+        if (ev.length < 2 || ev[0].type !== 'table' || ev[0].side !== pl.side || ev[1].type !== 'table' || ev[1].side !== opp) continue;
+        const err = Math.hypot(ev[1].p[0] - target[0], ev[1].p[2] - target[2]);
+        if (!best || err < best.err) best = { vx, vy, vz, err };
+      }
+      if (best) break;
     }
-    const shot = { side: pl.side, p: p0, v: [vx, best ? best.vy : -1, vz], spin, serve: true, lh: { id: pl.id, side: pl.side, type: 'serve', stroke: null, power: Math.round(power * 100) } };
+    const v = best ? [best.vx, best.vy, best.vz] : [(dx / d) * base, -1, (dz / d) * base];
+    const shot = { side: pl.side, p: p0, v, spin, serve: true, lh: { id: pl.id, side: pl.side, type: 'serve', stroke: null, power: Math.round(power * 100) } };
     this.applyShot(shot, 0);
     this.send({ k: 'shot', ...shot });
   }

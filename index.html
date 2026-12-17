@@ -58,7 +58,7 @@
         <button id="playOnline" class="menu-btn"><i data-art="online"></i><span>Online spielen<small>Mit Freunden an anderen Orten</small></span></button>
         <button id="lbBtn" class="menu-btn"><i data-art="trophy"></i><span>Rekorde<small>Ranked und Bestenliste</small></span></button>
         <button id="profileBtn" class="menu-btn"><i data-art="profile"></i><span>Profil<small>Level, Kugeln, Name</small></span></button>
-        <button id="optionsBtn" class="menu-btn"><i data-art="options"></i><span>Optionen<small>Ton, Vollbild, Steuerung</small></span></button>
+        <button id="optionsBtn" class="menu-btn"><i data-art="options"></i><span>Optionen<small>Ton, Grafik, Vollbild</small></span></button>
       </nav>
 
       <div class="progress-card" id="progressCard" data-nav title="Profil öffnen"></div>
@@ -69,7 +69,7 @@
       <div class="key-hints" id="keyHints"><span><b class="key">A</b>Auswählen</span><span><b class="key b">B</b>Zurück</span></div>
       <span class="spacer"></span>
       <button class="pill-btn ghost" data-privacy>Datenschutz</button>
-      <span class="pill-btn ghost static">SportsBay v1.6</span>
+      <span class="pill-btn ghost static">SportsBay v1.7</span>
     </footer>
   </div>
 </section>
@@ -108,7 +108,7 @@
             <button class="game-tile on" data-game="bowling"><span class="tile-art"><i data-art="bowling"></i></span><b>Bowling</b></button>
             <button class="game-tile" data-game="pingpong"><span class="tile-art pink"><i data-art="pingpong"></i></span><b>Tischtennis</b></button>
             <button class="game-tile" data-game="basketball"><span class="tile-art orange"><i data-art="basketball"></i></span><b>Basketball</b><span class="soon-tag new">Neu</span></button>
-            <button class="game-tile soon" data-soon><span class="tile-art green"><i data-art="frisbee"></i></span><b>Frisbee</b><span class="soon-tag">Bald</span></button>
+            <button class="game-tile" data-game="tennis"><span class="tile-art court"><i data-art="tennis"></i></span><b>Tennis</b><span class="soon-tag new">Neu</span></button>
           </div>
         <div id="ppOptions" class="pp-options hidden">
           <div class="setting">
@@ -118,6 +118,16 @@
           <div class="setting">
             <div><div class="setting-name">Spiel bis</div><div class="setting-desc">Mit 2 Punkten Vorsprung</div></div>
             <div class="seg" id="ppPointsSeg"><button data-v="5">5</button><button data-v="11">11</button><button data-v="21">21</button></div>
+          </div>
+        </div>
+        <div id="tnOptions" class="pp-options hidden">
+          <div class="setting">
+            <div><div class="setting-name">Computer-Gegner</div><div class="setting-desc">Wenn du allein spielst</div></div>
+            <div class="seg" id="tnCpuSeg"><button data-v="easy">Leicht</button><button data-v="mid">Mittel</button><button data-v="hard">Schwer</button></div>
+          </div>
+          <div class="setting">
+            <div><div class="setting-name">Matchlänge</div><div class="setting-desc">Gewonnene Spiele zum Sieg</div></div>
+            <div class="seg" id="tnGamesSeg"><button data-v="1">1 Spiel</button><button data-v="3">Best of 3</button><button data-v="5">Best of 5</button></div>
           </div>
         </div>
         <div class="panel-head mt"><h2>Spieler</h2><span id="playerCount" class="count">0 / 4</span></div>
@@ -163,7 +173,7 @@
             <button class="game-tile on" data-game="bowling"><span class="tile-art"><i data-art="bowling"></i></span><b>Bowling</b></button>
             <button class="game-tile" data-game="pingpong"><span class="tile-art pink"><i data-art="pingpong"></i></span><b>Tischtennis</b></button>
             <button class="game-tile" data-game="basketball"><span class="tile-art orange"><i data-art="basketball"></i></span><b>Basketball</b><span class="soon-tag new">Neu</span></button>
-            <button class="game-tile soon" data-soon><span class="tile-art green"><i data-art="frisbee"></i></span><b>Frisbee</b><span class="soon-tag">Bald</span></button>
+            <button class="game-tile" data-game="tennis"><span class="tile-art court"><i data-art="tennis"></i></span><b>Tennis</b><span class="soon-tag new">Neu</span></button>
           </div>
         </div>
         <label class="field">
@@ -367,6 +377,8 @@
       <div class="seg" id="optSound"><button data-v="on">An</button><button data-v="off">Aus</button></div></div>
     <div class="setting"><div><div class="setting-name">Vollbild</div><div class="setting-desc">Ideal für Fernseher und Beamer</div></div>
       <button class="btn btn-secondary btn-sm" id="optFs"><i data-icon="expand"></i>Umschalten</button></div>
+    <div class="setting"><div><div class="setting-name">Grafik</div><div class="setting-desc" id="optGfxDesc">Passt sich dem Gerät an</div></div>
+      <div class="seg" id="optGfx"><button data-v="auto">Auto</button><button data-v="high">Hoch</button><button data-v="medium">Mittel</button><button data-v="low">Niedrig</button></div></div>
     <div class="setting"><div><div class="setting-name">Empfindlichkeit ohne Handy</div><div class="setting-desc">Wie stark schiefe Würfe per Maus oder Finger abweichen</div></div>
       <div class="seg" id="optSens"><button data-v="low">Wenig</button><button data-v="mid">Mittel</button><button data-v="high">Stark</button></div></div>
   </div>
@@ -381,7 +393,7 @@
   <div class="prose">
     <p><b>Lokal spielen:</b> Handy und Bildschirm verbinden sich direkt miteinander. Für den Verbindungsaufbau wird kurz der Dienst PeerJS (0.peerjs.com) genutzt. Es werden keine Konten angelegt und keine Spielstände gespeichert.</p>
     <p><b>Online spielen:</b> Für Lobbys nutzen wir Google Firebase (Rechenzentrum in Belgien). Gespeichert werden eine zufällige Kennung, der Name des Bildschirms, die Spielernamen und der Spielstand der Lobby. Die Bildschirme verbinden sich für das Live-Bild direkt miteinander; dafür wird ein Google-STUN-Server genutzt.</p>
-    <p><b>Profil und Fortschritt:</b> Zu deiner zufälligen Kennung speichern wir deinen Benutzernamen, Profilfarbe, gewählte Kugel, XP/Level und eine Spielstatistik (Spiele, Siege, Punkte, Strikes, Spares). Wer Ranked spielt, erscheint mit Name, Wertung und Anzahl der Spiele in der Bestenliste.</p>
+    <p><b>Profil und Fortschritt:</b> Zu deiner zufälligen Kennung speichern wir deinen Benutzernamen, Profilfarbe, gewählte Kugel, XP/Level und eine Spielstatistik (Spiele, Siege, Punkte und Werte wie Strikes, Körbe oder Asse). Wer Ranked spielt, erscheint mit Name, Wertung und Anzahl der Spiele in der Bestenliste.</p>
     <p><b>Google-Anmeldung (freiwillig):</b> Zusätzlich werden dein Anzeigename und – wenn du es erlaubst – dein Profilbild genutzt, keine E-Mail-Adresse. Abmelden kannst du dich jederzeit unter „Dein Profil“.</p>
     <p><b>Bewegungssensoren:</b> Die Daten des Handys werden nur zur Steuerung an deinen Bildschirm geschickt und nicht gespeichert.</p>
     <p><b>Lokaler Speicher:</b> Einstellungen wie Name, Ton und Empfindlichkeit werden nur in deinem Browser gespeichert.</p>

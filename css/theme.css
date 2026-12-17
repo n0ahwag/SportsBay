@@ -157,6 +157,7 @@ body.in-game #beach { display: none; }
 .game-tile .tile-art.green { background: linear-gradient(180deg, #d4f7c6, #8edc7a); }
 .game-tile .tile-art.orange { background: linear-gradient(180deg, #ffe2c2, #ffb26b); }
 .game-tile .tile-art.lime { background: linear-gradient(180deg, #effac0, #c5e36a); }
+.game-tile .tile-art.court { background: linear-gradient(180deg, #d3e2ff, #7f9ff0); }
 .game-tile svg.art { width: 74%; height: 74%; }
 .game-tile b { font-family: var(--display); font-weight: 600; font-size: 17px; text-transform: uppercase; letter-spacing: 0.02em; color: var(--text); }
 .game-tile.on { border-color: var(--accent); box-shadow: 0 5px 0 #0f6fb8; }
@@ -314,6 +315,11 @@ body:not(.has-remote) .key-hints { display: none; }
 .pp-row.srv .srv-ball { visibility: visible; }
 .pp-row.srv { background: rgba(26, 143, 227, 0.08); }
 .pp-foot { font-size: 12px; color: var(--muted); padding: 4px 14px 6px; background: #eaf3fb; text-align: center; font-weight: 600; }
+/* Tennis: Spiele + Punkte im laufenden Spiel */
+.tn-board { min-width: 330px; }
+.tn-board .pp-row b.tn-games { min-width: 34px; font-size: 26px; color: #1864ab; text-align: center; background: #eaf3fb; border-radius: 10px; padding: 3px 0 1px; }
+.tn-board .pp-row b.tn-pts { min-width: 54px; }
+.tn-board .pp-row .srv-ball { background: radial-gradient(circle at 35% 35%, #f4ffb0, #b7d61c); }
 .stat-grid .stat-title { grid-column: 1 / -1; font-family: var(--display); font-weight: 600; font-size: 14px; color: var(--muted); margin-top: 4px; }
 /* Zeitlupe bei Schmetterball-Chance */
 #hud { transition: box-shadow 0.15s; }

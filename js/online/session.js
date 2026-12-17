@@ -59,9 +59,10 @@ export class OnlineSession {
       const metaRef = fb.ref(db, `lobbies/${code}/meta`);
       const pp = settings.game === 'pingpong';
       const game = ['pingpong', 'basketball', 'tennis'].includes(settings.game) ? settings.game : 'bowling';
+      const duel = pp || game === 'tennis'; // Schlägersport: genau 2 Spieler
       const meta = {
         name: settings.name, host: sid, visibility: settings.visibility, game,
-        frames: game !== 'bowling' ? 10 : settings.ranked ? 10 : settings.frames, max: pp ? 2 : settings.max, status: 'open', created: fb.serverTimestamp(),
+        frames: game !== 'bowling' ? 10 : settings.ranked ? 10 : settings.frames, max: duel ? 2 : settings.max, status: 'open', created: fb.serverTimestamp(),
         ranked: !!settings.ranked && game === 'bowling',
       };
       if (pp) meta.points = [5, 11, 21].includes(settings.points) ? settings.points : 11;
@@ -200,9 +201,9 @@ export class OnlineSession {
     }
   }
 
-  /** Tischtennis: Schläge und Punkte (zusätzlich zur Direktverbindung zuverlässig über Firebase) */
+  /** Tischtennis und Tennis: Schläge und Punkte (zusätzlich zur Direktverbindung zuverlässig über Firebase) */
   listenEvents(g) {
-    const key = g?.game === 'pingpong' ? `${g.round}` : null;
+    const key = g?.game === 'pingpong' || g?.game === 'tennis' ? `${g.round}` : null;
     if (this.evKey === key) return;
     this.evUnsub?.();
     this.evUnsub = null;
@@ -214,7 +215,10 @@ export class OnlineSession {
   ppEvent(ev) {
     if (this.closed) return;
     this.mesh.broadcast({ ppEv: ev }, this.screenIds);
-    fb.set(this.ref(`game/ev/${ev.n}`), { ...ev, sid: this.sid }).catch((e) => console.warn('ev', e));
+    // JSON-Runde entfernt undefined/NaN, die Firebase sonst mit einer Ausnahme ablehnt
+    let data;
+    try { data = JSON.parse(JSON.stringify({ ...ev, sid: this.sid })); } catch { return; }
+    try { fb.set(this.ref(`game/ev/${ev.n}`), data).catch((e) => console.warn('ev', e)); } catch (e) { console.warn('ev', e); }
   }
 
   // ---------- eigene Spieler ----------

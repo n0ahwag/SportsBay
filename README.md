@@ -1,6 +1,6 @@
-# SportsBay 🎳🏓
+# SportsBay 🎳🏓🏀🎾
 
-Sportspiele im Browser, bei denen das **Handy der Controller** ist. Bisher gibt es **Bowling** und **Tischtennis**, beide lokal und online.
+Sportspiele im Browser, bei denen das **Handy der Controller** ist. Es gibt **Bowling**, **Tischtennis**, **Basketball** und **Tennis**, alle lokal und online.
 
 - Das Spielbild läuft auf dem **Laptop/PC oder iPad** (im Browser).
 - Jedes Handy (iPhone oder Android) scannt einen QR-Code und wird zum Controller. Eine App braucht man nicht.
@@ -38,8 +38,13 @@ Falls die Kurve in die falsche Richtung geht: am Handy ⚙︎ → **Drall-Richtu
 eingeben). Außerhalb des Spiels zeigt das Handy ein Steuerkreuz mit **A** (Auswählen) und **B** (Zurück); die Auswahl
 am Bildschirm ist gelb umrandet. Am Laptop gehen auch Pfeiltasten, Enter und Esc.
 
-Alle Spiele laufen in der **Ich-Perspektive** (First Person): Du siehst Bahn bzw. Tisch aus den Augen deiner Figur, beim Tischtennis mit deinem Schläger im Bild.
-Spielen zwei an einem Bildschirm, zeigt die Kamera die Sicht von Spieler A.
+Alle Spiele laufen in der **Ich-Perspektive** (First Person): Du siehst Bahn, Tisch, Korb oder Platz aus den Augen deiner Figur,
+beim Tischtennis und Tennis mit deinem Schläger im Bild, beim Basketball mit deinen Händen am Ball.
+Spielen beim Tischtennis oder Tennis zwei an einem Bildschirm, zeigt eine Kamera von schräg oben beide Spieler.
+
+**Grafik:** Bowlinghalle, Strand, Spielfiguren und Lichtstimmung sind im verspielten Stil, aber mit hoher Auflösung,
+weichen Schatten, Umgebungslicht und Kantenglättung. Die Qualität passt sich automatisch dem Gerät an
+(Optionen → **Grafik**: Auto, Hoch, Mittel, Niedrig; zum Testen auch per Adresse `?q=high`, `?q=medium` oder `?q=low`).
 
 ## Tischtennis
 
@@ -66,6 +71,29 @@ Spielen zwei an einem Bildschirm, zeigt die Kamera die Sicht von Spieler A.
 
 Ohne Handy: am Bildschirm schnell **seitlich wischen**. Die Richtung bestimmt Vorhand oder Rückhand, das Tempo die Kraft.
 Tasten: erster Spieler ohne Handy **F** = Vorhand, **D** = Rückhand; zweiter **J** = Vorhand, **K** = Rückhand; mit **Shift** fester.
+
+## Basketball
+
+1. In **Lokal spielen** die Kachel **Basketball** wählen (1–4 Spieler, online bis 8).
+2. Geworfen wird von **5 Positionen** rund um den Korb, von jeder Position **5 Bälle**. Jeder Treffer zählt einen Punkt, also höchstens 25.
+   Bei mehreren Spielern wirft erst jeder seine 5 Bälle von Position 1, dann geht es zu Position 2 usw.
+3. Werfen mit dem Handy: **HALTEN**-Knopf drücken, Hand mit dem Handy nach hinten **anwinkeln**, dann **nach vorne-oben schnippen** und dabei loslassen.
+   Die Kraft entscheidet über die Weite; nach jedem Wurf zeigt das Handy, ob er zu schwach oder zu stark war und welche Kraft ungefähr passt.
+4. **Swish** = Treffer, ohne den Ring zu berühren. **5 von 5** von einer Position gibt Extra-XP.
+5. Ohne Handy: Maustaste oder Leertaste gedrückt halten und loslassen, wenn die Kraftanzeige im grünen Bereich ist.
+
+## Tennis
+
+1. In **Lokal spielen** die Kachel **Tennis** wählen. Allein spielst du gegen den Computer (Leicht, Mittel, Schwer), zu zweit gegeneinander.
+2. Matchlänge: **1 Spiel**, **Best of 3** oder **Best of 5** (gewonnene Spiele). Gezählt wird wie im echten Tennis: 15, 30, 40, Einstand, Vorteil.
+   Der Aufschlag wechselt nach jedem Spiel, es gibt einen zweiten Aufschlag, ins Netz oder ins Aus = Fehler.
+3. **Aufschlag:** einmal schwingen wirft den Ball hoch (die Kamera schaut ihm nach), nochmal schwingen, wenn er **ganz oben** ist.
+   Gutes Timing = schneller Aufschlag nah an die Linien. Wer den Ball verpasst, fängt ihn und wirft neu hoch.
+4. **Ballwechsel:** wie beim Tischtennis. Deine Figur läuft selbst zum Ball, du schlägst **Vorhand** oder **Rückhand** zur richtigen Zeit.
+   Fest mit gutem Timing = Power-Schlag, leicht = Slice. Früh geschlagen geht der Ball cross, spät longline. Der Ballwechsel wird mit jedem Schlag schneller.
+   Hohe Bälle zeigen einen **lila Ring** mit kurzer **Zeitlupe**: jetzt fest schlagen für einen **Schmetterball**.
+5. **Online:** genau 2 Spieler an zwei Bildschirmen (oder beide an einem), immer Best of 3.
+6. Ohne Handy: seitlich wischen oder Tasten wie beim Tischtennis (**F**/**D** bzw. **J**/**K**, mit **Shift** fester).
 
 ## Online spielen
 
@@ -109,6 +137,9 @@ Bestenliste muss zum Profil passen, Ranked nur mit Google-Konto). Wer es darauf 
 | Verbindung Handy ↔ Bildschirm (WebRTC über PeerJS) | `js/net.js` |
 | Bowling: Physik, 3D-Szene, Ablauf, Zählung | `js/bowling/physics.js`, `scene.js`, `game.js`, `score.js` |
 | Tischtennis: Ballflug, 3D-Szene am Strand, Ablauf, CPU-Gegner | `js/pingpong/sim.js`, `scene.js`, `game.js` |
+| Basketball: Wurfphysik, Strandplatz, Ablauf | `js/basketball/sim.js`, `scene.js`, `game.js` |
+| Tennis: Ballflug mit Luftwiderstand, Platz mit Tribünen, Zählung, CPU-Gegner | `js/tennis/sim.js`, `scene.js`, `game.js` |
+| Grafik: Renderer mit Qualitätsstufen, Spielfiguren, Strand | `js/gfx/core.js`, `avatar.js`, `outdoor.js` |
 | Sounds (synthetisch, keine Dateien) | `js/sound.js` |
 | Bibliotheken (lokal eingebunden) | `lib/` – three.js, cannon-es, PeerJS, qrcode-generator, Firebase (gebündelt) |
 
@@ -122,10 +153,14 @@ Bestenliste muss zum Profil passen, Ranked nur mit Google-Konto). Wer es darauf 
   Die Drehung um die senkrechte Achse (Schwerkraftrichtung, während des Schlags mit dem Gyroskop mitgedreht) ergibt die Seite:
   gegen den Uhrzeigersinn = Vorhand bei Rechtshändern, Rückhand bei Linkshändern. Die höchste Drehgeschwindigkeit ergibt die Kraft.
   Der Bildschirm vergleicht den Zeitpunkt (mit Ausgleich für die Funkverzögerung) mit dem idealen Treffmoment.
-- **Tischtennis online:** Die Ballphysik ist so gebaut, dass jeder Bildschirm aus einem Schlag (Position, Tempo, Drall) dieselbe Flugbahn berechnet.
+- **Tischtennis und Tennis online:** Die Ballphysik ist so gebaut, dass jeder Bildschirm aus einem Schlag (Position, Tempo, Drall) dieselbe Flugbahn berechnet.
   Übertragen werden deshalb nur Schläge und Punkte: per Direktverbindung und zusätzlich zuverlässig in Firebase (`game/ev`), doppelt Ankommendes wird ignoriert.
   Ein empfangener Schlag wird um die gemessene Laufzeit vorgespult. Das Timing des eigenen Schlags wird am eigenen Bildschirm bewertet,
   also ohne Verzögerung. Über einen Punkt entscheidet der Bildschirm des Spielers, der den Ball zurückspielen müsste.
+  Beim Tennis kommen Hochwurf, Fangen und Schiedsrichter-Entscheidungen (Punkt, Fehler, Spielstand) als eigene Ereignisse dazu.
+- **Grafik:** Ein gemeinsamer three.js-Renderer (`js/gfx/core.js`) für alle Spiele: physikalisch basierte Materialien, Umgebungslicht aus der Szene,
+  weiche Schatten, Ambient Occlusion (GTAO), Bloom, Kantenglättung und eine Farbabstimmung zum Schluss.
+  Läuft ein Gerät zu langsam, schaltet die automatische Stufe herunter (Hoch → Mittel → Niedrig).
 - **Achsen-Erkennung:** iOS und Android liefern `rotationRate` mit unterschiedlicher Achsenzuordnung. Bei jedem Schwung wird geprüft,
   welche Zuordnung zur gemessenen Schwerkraftrichtung passt. Die erkannte Zuordnung wird gespeichert und unter ⚙︎ → Sensor angezeigt.
 - **Online:** Firebase Realtime Database verwaltet Lobbys, Anwesenheit (verschwindet automatisch bei Verbindungsabbruch)

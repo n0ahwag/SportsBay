@@ -6,8 +6,10 @@ import { PointerSwing } from './motion.js';
 import { BowlingGame } from './bowling/game.js';
 import { PongGame, CPU_LEVELS } from './pingpong/game.js';
 import { HoopsGame } from './basketball/game.js';
+import { TennisGame, CPU_LEVELS as TN_CPU } from './tennis/game.js';
 import { icon, artSvg, hydrateIcons, hydrateArt, PIN_MARK, GOOGLE_MARK } from './icons.js';
 import { MenuNav } from './nav.js';
+import { getGfx } from './gfx/core.js';
 import { loadFirebase, profile, onProfile, setGuestName, signInWithGoogle, signOutGoogle, authErrorText } from './online/fb.js';
 import { OnlineSession, listPublicLobbies, normalizeCode, MAX_PER_SCREEN } from './online/session.js';
 import { userData, onUserData, ensureUser, saveProfile, recordGame, leaderboard } from './online/profile.js';
@@ -50,24 +52,34 @@ const gameOpts = () => ({
 const bowling = new BowlingGame(gameOpts());
 let pong = null; // Tischtennis wird erst beim ersten Spiel erzeugt
 let hoops = null; // Basketball ebenso
+let tennis = null; // Tennis ebenso
 let game = bowling;
-const SPORTS = { bowling: 'Bowling', pingpong: 'Tischtennis', basketball: 'Basketball' };
+const SPORTS = { bowling: 'Bowling', pingpong: 'Tischtennis', basketball: 'Basketball', tennis: 'Tennis' };
+/** Schlägersportarten: zwei Spieler, Schwung mit dem Handy */
+const isRacketSport = (s) => s === 'pingpong' || s === 'tennis';
 let sport = SPORTS[localStorage.getItem('sb-sport')] ? localStorage.getItem('sb-sport') : 'bowling';
 let ppCpu = CPU_LEVELS[localStorage.getItem('sb-pp-cpu')] ? localStorage.getItem('sb-pp-cpu') : 'mid';
 let ppPoints = [5, 11, 21].includes(Number(localStorage.getItem('sb-pp-points'))) ? Number(localStorage.getItem('sb-pp-points')) : 11;
+let tnCpu = TN_CPU[localStorage.getItem('sb-tn-cpu')] ? localStorage.getItem('sb-tn-cpu') : 'mid';
+let tnGames = [1, 3, 5].includes(Number(localStorage.getItem('sb-tn-games'))) ? Number(localStorage.getItem('sb-tn-games')) : 3;
 
 /** Aktives Spiel umschalten (jedes Spiel hat seine eigene 3D-Szene) */
 function useGame(kind) {
   const next = kind === 'pingpong' ? (pong ??= new PongGame(gameOpts()))
-    : kind === 'basketball' ? (hoops ??= new HoopsGame(gameOpts())) : bowling;
+    : kind === 'basketball' ? (hoops ??= new HoopsGame(gameOpts()))
+      : kind === 'tennis' ? (tennis ??= new TennisGame(gameOpts())) : bowling;
   if (next === game) return game;
   game.stop?.();
   game = next;
   bowling.setActive(game === bowling);
   pong?.setActive(game === pong);
   hoops?.setActive(game === hoops);
+  tennis?.setActive(game === tennis);
   return game;
 }
+
+/** Das laufende Schlägerspiel (Tischtennis oder Tennis), sonst null */
+function racketGame() { return game && (game === pong || game === tennis) ? game : null; }
 
 /** Spieler-ID im Spiel: online mit Bildschirm-Kennung davor, damit sie überall eindeutig ist. */
 function gid(p) { return online ? `${online.sid}~${p.id}` : p.id; }
@@ -235,7 +247,7 @@ function myRating(mode = 'bowling') {
 }
 function isRanked() { return !!online?.meta?.ranked; }
 // Tischtennis online: Laufzeit zum anderen Bildschirm messen (für den Ausgleich beim Ballflug)
-setInterval(() => { if (online && mode === 'game' && game === pong) online.publish({ ppPing: performance.now() }); }, 1500);
+setInterval(() => { if (online && mode === 'game' && racketGame()) online.publish({ ppPing: performance.now() }); }, 1500);
 
 function controllingPlayer(clientId) {
   // Wer darf gerade werfen? Der Spieler am Zug mit eigenem Handy – oder jeder, wenn der Spieler kein (verbundenes) Handy hat.
@@ -260,8 +272,8 @@ function handleMessage(clientId, msg) {
       if (me && (msg.hand === 'R' || msg.hand === 'L')) { me.hand = msg.hand; playersChanged(); }
       return;
     case 'pp':
-      if (me && mode === 'game' && game === pong) {
-        const r = pong.stroke(gid(me), { stroke: msg.stroke, power: Number(msg.power) || 0, lat: Math.min(0.2, Math.max(0, Number(msg.lat) || 0)) + 0.03 });
+      if (me && mode === 'game' && racketGame()) {
+        const r = racketGame().stroke(gid(me), { stroke: msg.stroke, power: Number(msg.power) || 0, lat: Math.min(0.2, Math.max(0, Number(msg.lat) || 0)) + 0.03 });
         if (r) net.send(clientId, { t: 'pphit', ...r });
       }
       return;
@@ -330,7 +342,7 @@ function slotsHtml(limit) {
     const me = p.id === meId
       ? `<span class="tag me" title="Bekommt die XP deines Profils">${icon('star')}Dein Profil</span>`
       : players.length > 1 && mode !== 'game' ? `<button class="tag me-pick" data-me="${p.id}" title="Diesem Spieler dein Profil zuordnen">${icon('star')}Das bin ich</button>` : '';
-    const showHand = online ? online.meta?.game === 'pingpong' : sport === 'pingpong';
+    const showHand = isRacketSport(online ? online.meta?.game : sport);
     const hand = !showHand ? '' : p.clientId
       ? `<span class="chip hand ${p.hand ? '' : 'warn'}">${p.hand ? (p.hand === 'L' ? 'Linkshänder' : 'Rechtshänder') : 'Hand am Handy wählen'}</span>`
       : `<button class="chip hand pick" data-hand="${p.id}" title="Schlaghand wechseln">${(p.hand || 'R') === 'L' ? 'Linkshänder' : 'Rechtshänder'}</button>`;
@@ -348,15 +360,15 @@ function renderHomePlayers() {
 
 function renderLobby() {
   renderHomePlayers();
-  const lim = sport === 'pingpong' ? 2 : MAX_LOCAL;
+  const lim = isRacketSport(sport) ? 2 : MAX_LOCAL;
   $('#slots').innerHTML = slotsHtml(lim);
   $('#playerCount').textContent = `${players.length} / ${lim}`;
-  const tooMany = sport === 'pingpong' && players.length > 2;
+  const tooMany = isRacketSport(sport) && players.length > 2;
   $('#startBtn').disabled = players.length === 0 || tooMany;
   $('#ppNote').textContent = sport === 'basketball' ? 'Ihr werft abwechselnd: jeder 5 Bälle pro Position, dann geht es zur nächsten Position.'
-    : sport !== 'pingpong' ? ''
-    : tooMany ? 'Tischtennis ist für 1 oder 2 Spieler – bitte Spieler entfernen.'
-      : players.length === 2 ? 'Zwei Spieler: Spieler 1 steht vorne, Spieler 2 hinten am Tisch.'
+    : !isRacketSport(sport) ? ''
+    : tooMany ? `${SPORTS[sport]} ist für 1 oder 2 Spieler – bitte Spieler entfernen.`
+      : players.length === 2 ? (sport === 'tennis' ? 'Zwei Spieler: Spieler 1 spielt vorne, Spieler 2 auf der anderen Seite des Netzes.' : 'Zwei Spieler: Spieler 1 steht vorne, Spieler 2 hinten am Tisch.')
         : 'Allein? Dann spielst du gegen den Computer.';
   $('#ppNote').classList.toggle('warn', tooMany);
   for (const b of $$('.guest-btn')) b.disabled = players.length >= seatLimit();
@@ -402,18 +414,20 @@ function startGame() {
     if (!online.isHost) return;
     if (!online.allPlayers().length) { toast('Es ist noch kein Spieler in der Lobby.'); return; }
     if (isRanked() && online.allPlayers().length < 2) { toast('Ranked braucht mindestens 2 Spieler.'); return; }
-    if (online.meta?.game === 'pingpong' && online.allPlayers().length !== 2) { toast('Tischtennis online braucht genau 2 Spieler.'); return; }
+    if (isRacketSport(online.meta?.game) && online.allPlayers().length !== 2) { toast(`${SPORTS[online.meta.game]} online braucht genau 2 Spieler.`); return; }
     online.startGame(COLORS).catch((e) => toast('Start fehlgeschlagen: ' + e.message, 'bad'));
     return; // Start kommt für alle über Firebase (startOnlineGame)
   }
   if (players.length === 0) return;
-  if (sport === 'pingpong' && players.length > 2) { toast('Tischtennis ist für 1 oder 2 Spieler. Bitte Spieler entfernen.'); return; }
+  if (isRacketSport(sport) && players.length > 2) { toast(`${SPORTS[sport]} ist für 1 oder 2 Spieler. Bitte Spieler entfernen.`); return; }
   mode = 'game';
   hideOverlays();
   gameSeq++;
   useGame(sport);
   if (sport === 'pingpong') {
     pong.start(players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !p.clientId || !p.connected, hand: p.hand || 'R' })), { cpu: ppCpu, points: ppPoints });
+  } else if (sport === 'tennis') {
+    tennis.start(players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !p.clientId || !p.connected, hand: p.hand || 'R' })), { cpu: tnCpu, games: tnGames });
   } else if (sport === 'basketball') {
     hoops.start(players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !p.clientId || !p.connected })));
   } else {
@@ -445,6 +459,13 @@ function startOnlineGame(g) {
   if (g.game === 'pingpong') {
     useGame('pingpong');
     pong.start(list, { points: g.points, net: { send: (ev) => online?.ppEvent(ev) } });
+    renderLobby();
+    broadcast();
+    return;
+  }
+  if (g.game === 'tennis') {
+    useGame('tennis');
+    tennis.start(list, { games: [1, 3, 5].includes(g.games) ? g.games : 3, net: { send: (ev) => online?.ppEvent(ev) } });
     renderLobby();
     broadcast();
     return;
@@ -485,6 +506,7 @@ function showResults() {
   mode = 'over';
   const r = game.ranking;
   $('#winnerLine').textContent = game.kind === 'pingpong' ? `${r[0].name} gewinnt ${r[0].total} : ${r[1].total}!`
+    : game.kind === 'tennis' ? (r.length > 1 ? `${r[0].name} gewinnt ${r[0].total} : ${r[1].total} Spiele!` : `${r[0].total} Spiele`)
     : game.kind === 'basketball' ? hoopsWinner(r)
       : r.length > 1 ? `${r[0].name} gewinnt!` : `${r[0].total} Punkte`;
   $('#ranking').innerHTML = r.map((p, i) =>
@@ -523,6 +545,23 @@ async function recordResult() {
       const res = await recordGame({
         game: 'pingpong', score: mine.total, place, players: active.length, smashes: gp.smashes, winners: gp.winners,
         against: ranking.find((p) => p.id !== id)?.total ?? 0, cpu: ranking.some((p) => p.cpu) ? ppCpu : null,
+        strikes: 0, spares: 0, doubles: 0, online: !!online, ranked: false,
+      });
+      renderXpCard(res, before);
+    } catch (e) {
+      console.warn('recordGame', e);
+      card.innerHTML = `<div class="xp-saving warn">XP konnten nicht gespeichert werden${navigator.onLine ? '' : ' (offline)'}.</div>`;
+    }
+    return;
+  }
+  if (game.kind === 'tennis') {
+    card.innerHTML = '<div class="xp-saving"><span class="spinner sm"></span>XP werden gutgeschrieben …</div>';
+    card.classList.remove('hidden');
+    try {
+      const before = userData();
+      const res = await recordGame({
+        game: 'tennis', score: mine.total, place, players: active.length, aces: gp.aces, winners: gp.winners, smashes: gp.smashes, won: gp.won,
+        against: ranking.find((p) => p.id !== id)?.total ?? 0, cpu: ranking.some((p) => p.cpu) ? tnCpu : null,
         strikes: 0, spares: 0, doubles: 0, online: !!online, ranked: false,
       });
       renderXpCard(res, before);
@@ -715,7 +754,7 @@ function renderRankedHint() {
   $('#framesSeg').classList.toggle('readonly', createOpts.ranked);
   renderFramesSeg();
 }
-const renderMaxSeg = segBind('#maxSeg', () => (createOpts.game === 'pingpong' ? 2 : createOpts.max), (v) => { createOpts.max = Number(v); });
+const renderMaxSeg = segBind('#maxSeg', () => (isRacketSport(createOpts.game) ? 2 : createOpts.max), (v) => { createOpts.max = Number(v); });
 const RANKABLE = { bowling: true };
 segBind('#pointsSeg', () => createOpts.points, (v) => { createOpts.points = Number(v); });
 function renderCreateGame() {
@@ -724,7 +763,7 @@ function renderCreateGame() {
   for (const b of $$('#online [data-game]')) b.classList.toggle('on', b.dataset.game === g);
   $('#framesField').classList.toggle('hidden', g !== 'bowling');
   $('#pointsField').classList.toggle('hidden', !pp);
-  $('#maxSeg').classList.toggle('readonly', pp);
+  $('#maxSeg').classList.toggle('readonly', isRacketSport(g));
   $('#rankedSeg').classList.toggle('readonly', !RANKABLE[g]);
   if (!RANKABLE[g]) createOpts.ranked = false;
   renderMaxSeg();
@@ -732,6 +771,7 @@ function renderCreateGame() {
   renderRankedHint();
   if (pp) $('#rankedHint').textContent = 'Tischtennis online: genau 2 Spieler, ohne Wertung.';
   if (g === 'basketball') $('#rankedHint').textContent = 'Basketball online: bis zu 8 Spieler, ohne Wertung.';
+  if (g === 'tennis') $('#rankedHint').textContent = 'Tennis online: genau 2 Spieler, Best of 3 Spiele, ohne Wertung.';
 }
 for (const b of $$('#online [data-game]')) b.addEventListener('click', () => { createOpts.game = b.dataset.game; renderCreateGame(); });
 renderVisHint();
@@ -801,9 +841,10 @@ async function refreshLobbies() {
       const state = l.status !== 'open' ? 'Spiel läuft' : l.count >= l.max ? 'Voll' : 'Offen';
       const pp = l.game === 'pingpong';
       const hb = l.game === 'basketball';
+      const tn = l.game === 'tennis';
       return `<li class="lobby-item ${open ? '' : 'closed'}">
-        <span class="lobby-ico">${pp || hb ? artSvg(l.game) : PIN_MARK}</span>
-        <div class="lobby-main"><span class="nm">${esc(l.name)}</span><span class="meta">${l.ranked ? `<span class="tag ranked">${icon('trophy')}Ranked</span>` : ''}${SPORTS[l.game] || 'Bowling'} · ${esc(l.host || 'Unbekannt')} · ${pp ? `bis ${l.points || 11}` : hb ? '25 Würfe' : l.frames === 5 ? '5 Frames' : '10 Frames'}</span></div>
+        <span class="lobby-ico">${pp || hb || tn ? artSvg(l.game) : PIN_MARK}</span>
+        <div class="lobby-main"><span class="nm">${esc(l.name)}</span><span class="meta">${l.ranked ? `<span class="tag ranked">${icon('trophy')}Ranked</span>` : ''}${SPORTS[l.game] || 'Bowling'} · ${esc(l.host || 'Unbekannt')} · ${pp ? `bis ${l.points || 11}` : hb ? '25 Würfe' : tn ? `Best of ${l.games || 3}` : l.frames === 5 ? '5 Frames' : '10 Frames'}</span></div>
         <span class="lobby-count"><b>${l.count}</b>/${l.max}</span>
         <span class="chip ${open ? 'ok' : ''}"><span class="dot"></span>${state}</span>
         <button class="btn btn-secondary btn-sm" data-join="${esc(l.code)}" ${open ? '' : 'disabled'}>Beitreten</button>
@@ -840,11 +881,11 @@ function enterRoom(s) {
     .on('gone', (map) => { if (mode !== 'lobby') game.setGone(map); })
     .on('stream', (from, m) => {
       if (m?.ppPing) { online?.publish({ ppPong: m.ppPing, to: from }); return; }
-      if (m?.ppPong) { if (m.to === online?.sid && game === pong) pong.setLatency((performance.now() - m.ppPong) / 2000); return; }
-      if (m?.ppEv) { if (mode !== 'lobby' && game === pong) pong.remoteEvent(m.ppEv, 'mesh'); return; }
-      if (mode === 'game' && game !== pong) game.remoteMessage(m);
+      if (m?.ppPong) { if (m.to === online?.sid && racketGame()) racketGame().setLatency((performance.now() - m.ppPong) / 2000); return; }
+      if (m?.ppEv) { if (mode !== 'lobby' && racketGame()) racketGame().remoteEvent(m.ppEv, 'mesh'); return; }
+      if (mode === 'game' && !racketGame()) game.remoteMessage(m);
     })
-    .on('ppev', (ev, via) => { if (mode !== 'lobby' && game === pong && ev?.sid !== online?.sid) pong.remoteEvent(ev, via); })
+    .on('ppev', (ev, via) => { if (mode !== 'lobby' && racketGame() && ev?.sid !== online?.sid) racketGame().remoteEvent(ev, via); })
     .on('closed', (reason) => {
       online = null;
       sessionStorage.removeItem('sb-lobby');
@@ -1062,8 +1103,10 @@ function renderStats(u) {
   const hb = u?.stats?.basketball || {};
   const hbCells = [['Spiele', hb.games || 0], ['Siege', hb.wins || 0], ['Bestes Spiel', hb.best ? `${hb.best}/25` : '–'],
     ['Trefferquote', hb.shots ? `${Math.round((hb.made / hb.shots) * 100)} %` : '–'], ['Swishes', hb.swishes || 0], ['Perfekte Positionen', hb.perfect || 0]];
+  const tn = u?.stats?.tennis || {};
+  const tnCells = [['Spiele', tn.games || 0], ['Siege', tn.wins || 0], ['Gewonnene Games', tn.gamesWon || 0], ['Asse', tn.aces || 0], ['Winner', tn.winners || 0], ['Siege gegen CPU (Schwer)', tn.hardWins || 0]];
   const cell = ([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`;
-  $('#statsGrid').innerHTML = `<div class="stat-title">Bowling</div>${cells.map(cell).join('')}<div class="stat-title">Tischtennis</div>${ppCells.map(cell).join('')}<div class="stat-title">Basketball</div>${hbCells.map(cell).join('')}`;
+  $('#statsGrid').innerHTML = `<div class="stat-title">Bowling</div>${cells.map(cell).join('')}<div class="stat-title">Tischtennis</div>${ppCells.map(cell).join('')}<div class="stat-title">Basketball</div>${hbCells.map(cell).join('')}<div class="stat-title">Tennis</div>${tnCells.map(cell).join('')}`;
 }
 
 function renderRewards(u) {
@@ -1217,15 +1260,17 @@ const pointer = new PointerSwing();
 const viewEl = $('#view');
 
 function updateLocalControls() {
-  viewEl.classList.toggle('local', (!!controllingPlayer('local') && game.phase === 'aim') || (game === pong && mode === 'game' && !!pong.localTarget()));
+  viewEl.classList.toggle('local', (!!controllingPlayer('local') && game.phase === 'aim') || (!!racketGame() && mode === 'game' && !!racketGame().localTarget()));
 }
 
 // Tischtennis ohne Handy: seitlich wischen (Richtung = Vorhand/Rückhand, Tempo = Kraft) oder Tasten
 const ppSwipe = { pts: [] };
 function ppStroke(p, dirWorld, power) {
+  const rg = racketGame();
+  if (!rg) return;
   // Vorhand zieht von der Vorhand-Seite quer vor den Körper, also in Richtung -fhSign
-  const stroke = Math.sign(dirWorld) * (pong.view.camSign || 1) === -pong.fhSign(p) ? 'fh' : 'bh';
-  pong.stroke(p.id, { stroke, power });
+  const stroke = Math.sign(dirWorld) * (rg.view.camSign || 1) === -rg.fhSign(p) ? 'fh' : 'bh';
+  rg.stroke(p.id, { stroke, power });
 }
 viewEl.addEventListener('pointerdown', (e) => {
   if (game === hoops && mode === 'game') {
@@ -1234,8 +1279,8 @@ viewEl.addEventListener('pointerdown', (e) => {
     hoops.chargeStart();
     return;
   }
-  if (game === pong && mode === 'game') {
-    if (!pong.localTarget()) return;
+  if (racketGame() && mode === 'game') {
+    if (!racketGame().localTarget()) return;
     viewEl.setPointerCapture(e.pointerId);
     ppSwipe.pts = [{ x: e.clientX, t: performance.now() }];
     ppSwipe.active = true;
@@ -1253,7 +1298,7 @@ viewEl.addEventListener('pointermove', (e) => {
     ppSwipe.pts = ppSwipe.pts.filter((q) => now - q.t < 140);
     const a = ppSwipe.pts[0], b = ppSwipe.pts[ppSwipe.pts.length - 1];
     const v = (b.x - a.x) / viewEl.clientWidth / Math.max(0.016, (b.t - a.t) / 1000); // Bildbreiten pro Sekunde
-    const p = pong.localTarget();
+    const p = racketGame()?.localTarget();
     if (p && Math.abs(v) > 0.9 && b.t - a.t > 20) {
       ppSwipe.active = false;
       ppStroke(p, Math.sign(v), Math.min(1, Math.max(0.1, (Math.abs(v) - 0.9) / 3.2 + 0.1)));
@@ -1278,10 +1323,11 @@ const held = new Set();
 window.addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, dialog')) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  if (game === pong && mode === 'game' && !e.repeat && ['f', 'd', 'j', 'k'].includes(k)) {
+  if (racketGame() && mode === 'game' && !e.repeat && ['f', 'd', 'j', 'k'].includes(k)) {
     // F/D: erster Spieler ohne Handy, J/K: zweiter
-    const target = pong.players.filter((q) => q.guest)[k === 'f' || k === 'd' ? 0 : 1];
-    if (target) pong.stroke(target.id, { stroke: k === 'f' || k === 'j' ? 'fh' : 'bh', power: e.shiftKey ? 0.95 : 0.6 });
+    const rg = racketGame();
+    const target = rg.players.filter((q) => q.guest)[k === 'f' || k === 'd' ? 0 : 1];
+    if (target) rg.stroke(target.id, { stroke: k === 'f' || k === 'j' ? 'fh' : 'bh', power: e.shiftKey ? 0.95 : 0.6 });
     e.preventDefault();
     return;
   }
@@ -1314,7 +1360,19 @@ renderSens.push(segBind('#localSensSeg', () => localSens, setSens), segBind('#op
 $('#profileBtn').addEventListener('click', () => openProfile());
 $('#phoneJoinBtn').addEventListener('click', () => $('#phoneDlg').showModal());
 const renderOptSound = segBind('#optSound', () => (sound.muted ? 'off' : 'on'), (v) => { sound.unlock(); sound.setMuted(v === 'off'); setTimeout(updateSoundBtn, 50); });
-$('#optionsBtn').addEventListener('click', () => { renderOptSound(); $('#optionsDlg').showModal(); });
+const GFX_NAMES = { high: 'Hoch', medium: 'Mittel', low: 'Niedrig' };
+function renderOptGfx() {
+  const g = getGfx();
+  for (const b of document.querySelectorAll('#optGfx button')) b.classList.toggle('on', b.dataset.v === g.pref);
+  $('#optGfxDesc').textContent = g.pref === 'auto' ? `Passt sich dem Gerät an (gerade: ${GFX_NAMES[g.tier] || g.tier})` : 'Fest eingestellt. Niedrig hilft auf langsamen Laptops.';
+}
+$('#optGfx').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-v]');
+  if (!b) return;
+  getGfx().setPreference(b.dataset.v);
+  renderOptGfx();
+});
+$('#optionsBtn').addEventListener('click', () => { renderOptSound(); renderOptGfx(); $('#optionsDlg').showModal(); });
 $('#optFs').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen?.();
@@ -1328,6 +1386,7 @@ for (const t of document.querySelectorAll('[data-soon]')) {
 function renderSport() {
   for (const b of $$('#lobby [data-game]')) b.classList.toggle('on', b.dataset.game === sport);
   $('#ppOptions').classList.toggle('hidden', sport !== 'pingpong');
+  $('#tnOptions')?.classList.toggle('hidden', sport !== 'tennis');
   $('#bowlOptions').classList.toggle('hidden', sport !== 'bowling');
   $('#hbOptions')?.classList.toggle('hidden', sport !== 'basketball');
   $('#lobbyTitle').textContent = SPORTS[sport];
@@ -1343,6 +1402,8 @@ for (const b of $$('#lobby [data-game]')) {
 }
 segBind('#ppCpuSeg', () => ppCpu, (v) => { ppCpu = v; localStorage.setItem('sb-pp-cpu', v); });
 segBind('#ppPointsSeg', () => ppPoints, (v) => { ppPoints = Number(v); localStorage.setItem('sb-pp-points', v); });
+segBind('#tnCpuSeg', () => tnCpu, (v) => { tnCpu = v; localStorage.setItem('sb-tn-cpu', v); });
+segBind('#tnGamesSeg', () => tnGames, (v) => { tnGames = Number(v); localStorage.setItem('sb-tn-games', v); });
 renderSport();
 $('#progressCard').addEventListener('click', () => openProfile());
 renderProgress();
@@ -1372,4 +1433,4 @@ if (localStorage.getItem('sb-google') === '1' || localStorage.getItem('sb-has-pr
 })();
 
 // Testzugang für automatisierte Prüfungen
-window.__sb = { get game() { return game; }, get pong() { return pong; }, setSport: (v) => { sport = v; renderSport(); }, players: () => players, uid: () => userData()?.uid, user: () => userData(), startGame, online: () => online, addGuest: () => $$('.guest-btn')[0].click(), show };
+window.__sb = { get game() { return game; }, get pong() { return pong; }, get tennis() { return tennis; }, setSport: (v) => { sport = v; renderSport(); }, players: () => players, uid: () => userData()?.uid, user: () => userData(), startGame, online: () => online, addGuest: () => $$('.guest-btn')[0].click(), show };

@@ -82,9 +82,11 @@ export async function recordGame(r) {
   // Tagesaufgaben
   const pp = r.game === 'pingpong';
   const hb = r.game === 'basketball';
+  const tn = r.game === 'tennis';
   const q = applyQuests(u.daily, {
     score: r.game === 'bowling' || !r.game ? r.score : 0, strikes: r.strikes || 0, spares: r.spares || 0, doubles: r.doubles || 0,
     won: r.players > 1 && r.place === 1, online: !!r.online, hoops: hb ? r.score : 0, swishes: hb ? r.swishes || 0 : 0,
+    aces: tn ? r.aces || 0 : 0,
   });
   const total = Math.min(gameTotal + q.xp, 900);
   const before = levelInfo(u.xp).level;
@@ -100,6 +102,15 @@ export async function recordGame(r) {
     shots: (st.shots || 0) + (r.shots || 25),
     swishes: (st.swishes || 0) + (r.swishes || 0),
     perfect: (st.perfect || 0) + (r.perfect || 0),
+  } : tn ? {
+    games: (st.games || 0) + 1,
+    wins: (st.wins || 0) + (won ? 1 : 0),
+    gamesWon: (st.gamesWon || 0) + (r.score || 0),
+    points: (st.points || 0) + (r.won || 0),
+    aces: (st.aces || 0) + (r.aces || 0),
+    winners: (st.winners || 0) + (r.winners || 0),
+    smashes: (st.smashes || 0) + (r.smashes || 0),
+    hardWins: (st.hardWins || 0) + (r.cpu === 'hard' && won ? 1 : 0),
   } : pp ? {
     games: (st.games || 0) + 1,
     wins: (st.wins || 0) + (won ? 1 : 0),

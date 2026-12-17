@@ -136,7 +136,7 @@
           "ev": {
             "$n": {
               ".write": "auth != null && !data.exists() && newData.child('sid').isString() && newData.child('sid').val().beginsWith(auth.uid + '_') && root.child('lobbies/' + $code + '/screens/' + newData.child('sid').val()).exists() && root.child('lobbies/' + $code + '/meta/status').val() === 'playing'",
-              ".validate": "$n.length <= 5 && newData.hasChildren(['sid', 'k', 'n']) && (newData.child('k').val() === 'shot' || newData.child('k').val() === 'point')"
+              ".validate": "$n.length <= 5 && newData.hasChildren(['sid', 'k', 'n']) && (newData.child('k').val() === 'shot' || newData.child('k').val() === 'point' || newData.child('k').val() === 'toss' || newData.child('k').val() === 'catch' || newData.child('k').val() === 'call')"
             }
           }
         },

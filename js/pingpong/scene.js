@@ -149,7 +149,7 @@ const AX = new THREE.Vector3(1, 0, 0);
  * Arm so ausrichten, dass die Hand bei `target` liegt (Koordinaten des Oberkörpers).
  * pole: wohin der Ellbogen zeigen soll; faceN: Richtung, in die die Schlagfläche zeigen soll; black: schwarze statt rote Seite
  */
-function solveArm(arm, target, pole, faceN, black = false) {
+export function solveArm(arm, target, pole, faceN, black = false) {
   const S = arm.shoulder.position;
   const t = _a.subVectors(target, S);
   const d = Math.min(Math.max(t.length(), 0.1), L1 + L2 - 0.004);
@@ -177,7 +177,7 @@ function solveArm(arm, target, pole, faceN, black = false) {
 
 const _qh = new THREE.Quaternion(), _qt = new THREE.Quaternion(), _qx = new THREE.Quaternion();
 /** Schläger in der Hand ausrichten: Klinge zeigt nach bladeDir, rote (oder schwarze) Fläche nach faceN (Oberkörper-Koordinaten) */
-function aimPaddle(arm, paddle, bladeDir, faceN, black) {
+export function aimPaddle(arm, paddle, bladeDir, faceN, black) {
   _qx.setFromAxisAngle(AX, arm.elbow.rotation.x);
   _qh.copy(arm.upper.quaternion).multiply(_qx).multiply(arm.hand.quaternion);
   const y = _y.copy(bladeDir).normalize().negate();
@@ -210,7 +210,7 @@ for (const k of [KEY.ready, ...Object.values(KEY.fh), ...Object.values(KEY.bh)])
 const easeIO = (t) => t * t * (3 - 2 * t);
 
 /** Zwischenhaltung: a→b mit Anteil t */
-function mixPose(out, a, b, t) {
+export function mixPose(out, a, b, t) {
   out.w.lerpVectors(a.w, b.w, t);
   out.pole.lerpVectors(a.pole, b.pole, t);
   out.n.lerpVectors(a.n, b.n, t);
@@ -220,7 +220,7 @@ function mixPose(out, a, b, t) {
   return out;
 }
 /** Bogen durch den Treffpunkt: quadratische Kurve back → hit → end */
-function arcPose(out, k, t) {
+export function arcPose(out, k, t) {
   const c = _b.copy(k.hit.w).multiplyScalar(2).addScaledVector(k.back.w, -0.5).addScaledVector(k.end.w, -0.5);
   const s = 1 - t;
   out.w.copy(k.back.w).multiplyScalar(s * s).addScaledVector(c, 2 * s * t).addScaledVector(k.end.w, t * t);
@@ -233,8 +233,8 @@ function arcPose(out, k, t) {
   out.black = !!k.hit.black;
   return out;
 }
-const newPose = () => ({ w: new THREE.Vector3(), pole: new THREE.Vector3(), n: new THREE.Vector3(), b: new THREE.Vector3(), yaw: 0, black: false });
-const copyPose = (p) => ({ w: p.w.clone(), pole: p.pole.clone(), n: p.n.clone(), b: p.b.clone(), yaw: p.yaw, black: p.black });
+export const newPose = () => ({ w: new THREE.Vector3(), pole: new THREE.Vector3(), n: new THREE.Vector3(), b: new THREE.Vector3(), yaw: 0, black: false });
+export const copyPose = (p) => ({ w: p.w.clone(), pole: p.pole.clone(), n: p.n.clone(), b: p.b.clone(), yaw: p.yaw, black: p.black });
 
 // ---------- Szene ----------
 

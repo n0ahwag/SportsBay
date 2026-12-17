@@ -78,6 +78,14 @@ const art = {
   basketball: `<circle cx="31" cy="34" r="23" fill="#f07a2e"/><circle cx="31" cy="34" r="23" fill="none" stroke="#c4561a" stroke-width="1.5"/>
     <path d="M31 11v46M8 34h46M15.5 17.5c7.5 7 9 25 1 33.5M46.5 17.5c-7.5 7-9 25-1 33.5" stroke="#3a1d0c" stroke-width="2.4" fill="none" stroke-linecap="round"/>
     <ellipse cx="23" cy="24" rx="7" ry="5" fill="#fff" opacity="0.28"/>`,
+  tennis: `<g transform="rotate(-32 28 30)"><ellipse cx="28" cy="22" rx="13" ry="16" fill="#f6fbff"/>
+    <path d="M20 10.8V33.2M24 7.9V36.1M28 7V37M32 7.9V36.1M36 10.8V33.2M19.1 12H36.9M16.7 17H39.3M16 22H40M16.7 27H39.3M19.1 32H36.9" stroke="#9fb4cf" stroke-width="1.1"/>
+    <ellipse cx="28" cy="22" rx="13" ry="16" fill="none" stroke="#ef4b5f" stroke-width="3.6"/>
+    <path d="M23 37.2L28 44l5-6.8" fill="none" stroke="#ef4b5f" stroke-width="3.2" stroke-linejoin="round"/>
+    <rect x="25.3" y="43" width="5.4" height="17" rx="2.6" fill="#2a3f63"/><path d="M25.6 47.5l5-2M25.6 52l5-2M25.6 56.5l5-2" stroke="#4c6690" stroke-width="1.4"/></g>
+    <circle cx="47.5" cy="44.5" r="10.5" fill="#d9f03a" stroke="#a7bf1c" stroke-width="1.4"/>
+    <path d="M38.6 39.6c4.2 1.2 6.3 4.8 5.6 9.4M56.4 49.4c-4.2-1.2-6.3-4.8-5.6-9.4" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round"/>
+    <ellipse cx="44" cy="40.5" rx="3.2" ry="2.1" fill="#fff" opacity="0.45"/>`,
   frisbee: `<ellipse cx="34" cy="34" rx="22" ry="12" transform="rotate(-18 34 34)" fill="#ff8a1f"/><ellipse cx="34" cy="31" rx="15" ry="7" transform="rotate(-18 34 31)" fill="#ffb45e"/>
     <path d="M6 44c4-2 8-2 12 0M4 38c4-2 8-2 12 0" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity="0.8"/>`,
   ball: `<circle cx="32" cy="32" r="26" fill="#fff"/><path d="M32 6a26 26 0 0 1 22 12L32 32z" fill="#ef4b5f"/><path d="M58 32a26 26 0 0 1-10 20L32 32z" fill="#2f86e0"/><path d="M28 58a26 26 0 0 1-20-14l24-12z" fill="#ffc21a"/><path d="M6 30A26 26 0 0 1 18 10l14 22z" fill="#3fb562"/><circle cx="32" cy="32" r="26" fill="none" stroke="#dfe6ee" stroke-width="2"/><circle cx="24" cy="20" r="6" fill="#fff" opacity="0.5"/>`,
