@@ -65,6 +65,7 @@ input:focus { border-color: rgba(255, 122, 69, 0.6); box-shadow: 0 0 0 4px rgba(
 .banner .title { font-family: var(--display); font-size: 24px; font-weight: 700; letter-spacing: -0.01em; margin-top: 2px; }
 .banner.go { border-color: color-mix(in srgb, var(--me) 55%, transparent); background: linear-gradient(120deg, color-mix(in srgb, var(--me) 26%, var(--surface)), var(--surface) 75%); }
 .banner.go .eyebrow { color: color-mix(in srgb, var(--me) 60%, white); }
+.banner.go.smash { border-color: #a35bff; background: linear-gradient(120deg, rgba(150, 60, 255, 0.32), var(--surface) 78%); }
 
 .aim { display: grid; gap: 10px; padding: 12px 14px; }
 .aim .row { display: grid; grid-template-columns: 1fr 64px 64px; gap: 8px; align-items: center; }

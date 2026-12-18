@@ -463,6 +463,25 @@ function buildLeg(side, look) {
   shortLeg.position.y = -0.02;
   shortLeg.castShadow = true;
   hip.add(shortLeg);
+  if (look.barefoot) {
+    // barfuß (Strand): Fuß mit angedeuteten Zehen
+    const foot = new THREE.Group();
+    foot.position.y = -BODY.hipY;
+    hip.add(foot);
+    const sole = new THREE.Mesh(cached('bareFoot', () => new RoundedBoxGeometry(0.084, 0.05, 0.18, 4, 0.024)), skin);
+    sole.position.set(0, 0.026, -0.03);
+    sole.castShadow = true;
+    foot.add(sole);
+    const ball = new THREE.Mesh(cached('bareToes', () => new THREE.SphereGeometry(1, 18, 12)), skin);
+    ball.scale.set(0.046, 0.026, 0.04);
+    ball.position.set(0, 0.024, -0.105);
+    foot.add(ball);
+    const heel = new THREE.Mesh(cached('bareHeel', () => new THREE.SphereGeometry(1, 16, 12)), skin);
+    heel.scale.set(0.04, 0.032, 0.036);
+    heel.position.set(0, 0.034, 0.045);
+    foot.add(heel);
+    return { hip, foot, side };
+  }
   const sock = new THREE.Mesh(cached('sock', () => new THREE.CylinderGeometry(0.053, 0.052, 0.1, 24)), clothMat('#ffffff', 0.8));
   sock.position.y = -BODY.hipY + 0.13;
   hip.add(sock);

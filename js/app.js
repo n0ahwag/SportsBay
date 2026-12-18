@@ -7,6 +7,7 @@ import { BowlingGame } from './bowling/game.js';
 import { PongGame, CPU_LEVELS } from './pingpong/game.js';
 import { HoopsGame } from './basketball/game.js';
 import { TennisGame, CPU_LEVELS as TN_CPU } from './tennis/game.js';
+import { VolleyGame, CPU_LEVELS as VB_CPU } from './volleyball/game.js';
 import { icon, artSvg, hydrateIcons, hydrateArt, PIN_MARK, GOOGLE_MARK } from './icons.js';
 import { MenuNav } from './nav.js';
 import { getGfx } from './gfx/core.js';
@@ -53,21 +54,25 @@ const bowling = new BowlingGame(gameOpts());
 let pong = null; // Tischtennis wird erst beim ersten Spiel erzeugt
 let hoops = null; // Basketball ebenso
 let tennis = null; // Tennis ebenso
+let volley = null; // Beachvolleyball ebenso
 let game = bowling;
-const SPORTS = { bowling: 'Bowling', pingpong: 'Tischtennis', basketball: 'Basketball', tennis: 'Tennis' };
-/** Schlägersportarten: zwei Spieler, Schwung mit dem Handy */
-const isRacketSport = (s) => s === 'pingpong' || s === 'tennis';
+const SPORTS = { bowling: 'Bowling', pingpong: 'Tischtennis', basketball: 'Basketball', tennis: 'Tennis', volleyball: 'Volleyball' };
+/** Duell-Sportarten (Schlägersport und Volleyball): höchstens zwei Spieler, Schwung mit dem Handy */
+const isRacketSport = (s) => s === 'pingpong' || s === 'tennis' || s === 'volleyball';
 let sport = SPORTS[localStorage.getItem('sb-sport')] ? localStorage.getItem('sb-sport') : 'bowling';
 let ppCpu = CPU_LEVELS[localStorage.getItem('sb-pp-cpu')] ? localStorage.getItem('sb-pp-cpu') : 'mid';
 let ppPoints = [5, 11, 21].includes(Number(localStorage.getItem('sb-pp-points'))) ? Number(localStorage.getItem('sb-pp-points')) : 11;
 let tnCpu = TN_CPU[localStorage.getItem('sb-tn-cpu')] ? localStorage.getItem('sb-tn-cpu') : 'mid';
 let tnGames = [1, 3, 5].includes(Number(localStorage.getItem('sb-tn-games'))) ? Number(localStorage.getItem('sb-tn-games')) : 3;
+let vbCpu = VB_CPU[localStorage.getItem('sb-vb-cpu')] ? localStorage.getItem('sb-vb-cpu') : 'mid';
+let vbPoints = [7, 15, 21].includes(Number(localStorage.getItem('sb-vb-points'))) ? Number(localStorage.getItem('sb-vb-points')) : 15;
 
 /** Aktives Spiel umschalten (jedes Spiel hat seine eigene 3D-Szene) */
 function useGame(kind) {
   const next = kind === 'pingpong' ? (pong ??= new PongGame(gameOpts()))
     : kind === 'basketball' ? (hoops ??= new HoopsGame(gameOpts()))
-      : kind === 'tennis' ? (tennis ??= new TennisGame(gameOpts())) : bowling;
+      : kind === 'tennis' ? (tennis ??= new TennisGame(gameOpts()))
+        : kind === 'volleyball' ? (volley ??= new VolleyGame(gameOpts())) : bowling;
   if (next === game) return game;
   game.stop?.();
   game = next;
@@ -75,11 +80,12 @@ function useGame(kind) {
   pong?.setActive(game === pong);
   hoops?.setActive(game === hoops);
   tennis?.setActive(game === tennis);
+  volley?.setActive(game === volley);
   return game;
 }
 
-/** Das laufende Schlägerspiel (Tischtennis oder Tennis), sonst null */
-function racketGame() { return game && (game === pong || game === tennis) ? game : null; }
+/** Das laufende Duell-Spiel (Tischtennis, Tennis oder Volleyball), sonst null */
+function racketGame() { return game && (game === pong || game === tennis || game === volley) ? game : null; }
 
 /** Spieler-ID im Spiel: online mit Bildschirm-Kennung davor, damit sie überall eindeutig ist. */
 function gid(p) { return online ? `${online.sid}~${p.id}` : p.id; }
@@ -368,8 +374,10 @@ function renderLobby() {
   $('#ppNote').textContent = sport === 'basketball' ? 'Ihr werft abwechselnd: jeder 5 Bälle pro Position, dann geht es zur nächsten Position.'
     : !isRacketSport(sport) ? ''
     : tooMany ? `${SPORTS[sport]} ist für 1 oder 2 Spieler – bitte Spieler entfernen.`
-      : players.length === 2 ? (sport === 'tennis' ? 'Zwei Spieler: Spieler 1 spielt vorne, Spieler 2 auf der anderen Seite des Netzes.' : 'Zwei Spieler: Spieler 1 steht vorne, Spieler 2 hinten am Tisch.')
-        : 'Allein? Dann spielst du gegen den Computer.';
+      : players.length === 2 ? (sport === 'tennis' ? 'Zwei Spieler: Spieler 1 spielt vorne, Spieler 2 auf der anderen Seite des Netzes.'
+        : sport === 'volleyball' ? 'Zwei Spieler: Jeder bekommt einen Computer-Partner, ihr spielt auf verschiedenen Seiten des Netzes.'
+          : 'Zwei Spieler: Spieler 1 steht vorne, Spieler 2 hinten am Tisch.')
+        : sport === 'volleyball' ? 'Allein? Dann spielst du mit einem Computer-Partner gegen ein Computer-Team.' : 'Allein? Dann spielst du gegen den Computer.';
   $('#ppNote').classList.toggle('warn', tooMany);
   for (const b of $$('.guest-btn')) b.disabled = players.length >= seatLimit();
 }
@@ -428,6 +436,8 @@ function startGame() {
     pong.start(players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !p.clientId || !p.connected, hand: p.hand || 'R' })), { cpu: ppCpu, points: ppPoints });
   } else if (sport === 'tennis') {
     tennis.start(players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !p.clientId || !p.connected, hand: p.hand || 'R' })), { cpu: tnCpu, games: tnGames });
+  } else if (sport === 'volleyball') {
+    volley.start(players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !p.clientId || !p.connected, hand: p.hand || 'R' })), { cpu: vbCpu, points: vbPoints });
   } else if (sport === 'basketball') {
     hoops.start(players.map((p) => ({ id: p.id, name: p.name, color: p.color, guest: !p.clientId || !p.connected })));
   } else {
@@ -470,6 +480,13 @@ function startOnlineGame(g) {
     broadcast();
     return;
   }
+  if (g.game === 'volleyball') {
+    useGame('volleyball');
+    volley.start(list, { points: [7, 15, 21].includes(g.points) ? g.points : 15, net: { send: (ev) => online?.ppEvent(ev) } });
+    renderLobby();
+    broadcast();
+    return;
+  }
   if (g.game === 'basketball') {
     useGame('basketball');
     hoops.start(list, {
@@ -505,7 +522,7 @@ function hoopsWinner(r) {
 function showResults() {
   mode = 'over';
   const r = game.ranking;
-  $('#winnerLine').textContent = game.kind === 'pingpong' ? `${r[0].name} gewinnt ${r[0].total} : ${r[1].total}!`
+  $('#winnerLine').textContent = game.kind === 'pingpong' || game.kind === 'volleyball' ? `${r[0].name} gewinnt ${r[0].total} : ${r[1].total}!`
     : game.kind === 'tennis' ? (r.length > 1 ? `${r[0].name} gewinnt ${r[0].total} : ${r[1].total} Spiele!` : `${r[0].total} Spiele`)
     : game.kind === 'basketball' ? hoopsWinner(r)
       : r.length > 1 ? `${r[0].name} gewinnt!` : `${r[0].total} Punkte`;
@@ -562,6 +579,24 @@ async function recordResult() {
       const res = await recordGame({
         game: 'tennis', score: mine.total, place, players: active.length, aces: gp.aces, winners: gp.winners, smashes: gp.smashes, won: gp.won,
         against: ranking.find((p) => p.id !== id)?.total ?? 0, cpu: ranking.some((p) => p.cpu) ? tnCpu : null,
+        strikes: 0, spares: 0, doubles: 0, online: !!online, ranked: false,
+      });
+      renderXpCard(res, before);
+    } catch (e) {
+      console.warn('recordGame', e);
+      card.innerHTML = `<div class="xp-saving warn">XP konnten nicht gespeichert werden${navigator.onLine ? '' : ' (offline)'}.</div>`;
+    }
+    return;
+  }
+  if (game.kind === 'volleyball') {
+    card.innerHTML = '<div class="xp-saving"><span class="spinner sm"></span>XP werden gutgeschrieben …</div>';
+    card.classList.remove('hidden');
+    try {
+      const before = userData();
+      const res = await recordGame({
+        // Asse, Angriffspunkte usw. zählt das Spiel pro Figur, sie stehen deshalb in der Rangliste
+        game: 'volleyball', score: mine.total, place, players: active.length, aces: mine.aces, kills: mine.kills, digs: mine.digs, blocks: mine.blocks, smashes: mine.smashes,
+        against: ranking.find((p) => p.id !== id)?.total ?? 0, cpu: ranking.some((p) => p.cpu) ? vbCpu : null,
         strikes: 0, spares: 0, doubles: 0, online: !!online, ranked: false,
       });
       renderXpCard(res, before);
@@ -710,7 +745,7 @@ function defaultLobbyName() {
 
 // ---------- Online: Lobby finden ----------
 
-const createOpts = { visibility: 'public', frames: 10, max: 8, ranked: false, game: 'bowling', points: 11 };
+const createOpts = { visibility: 'public', frames: 10, max: 8, ranked: false, game: 'bowling', points: 11, vbPoints: 15 };
 function segBind(sel, getter, setter) {
   const seg = $(sel);
   const render = () => { for (const b of seg.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === String(getter())); };
@@ -746,32 +781,38 @@ function rankedBlocker() {
   if (u.level < 3) return `Ranked wird mit Level 3 freigeschaltet. Du bist Level ${u.level}.`;
   return '';
 }
+// Hinweis unter „Spielart“ für Spiele ohne Ranked
+const GAME_HINT = {
+  pingpong: 'Tischtennis online: genau 2 Spieler, ohne Wertung.',
+  basketball: 'Basketball online: bis zu 8 Spieler, ohne Wertung.',
+  tennis: 'Tennis online: genau 2 Spieler, Best of 3 Spiele, ohne Wertung.',
+  volleyball: 'Volleyball online: genau 2 Spieler, jeder mit Computer-Partner, ohne Wertung.',
+};
 function renderRankedHint() {
   const u = userData();
-  $('#rankedHint').textContent = createOpts.ranked
+  $('#rankedHint').textContent = GAME_HINT[createOpts.game] || (createOpts.ranked
     ? `Gewertet: 10 Frames, ein Spieler pro Bildschirm. Deine Wertung: ${myRating()} (${tierOf(myRating()).name}).`
-    : u && !u.guest && u.level >= 3 ? 'Ohne Wertung, bis zu 4 Spieler pro Bildschirm.' : 'Ranked ab Level 3 und mit Google-Konto.';
+    : u && !u.guest && u.level >= 3 ? 'Ohne Wertung, bis zu 4 Spieler pro Bildschirm.' : 'Ranked ab Level 3 und mit Google-Konto.');
   $('#framesSeg').classList.toggle('readonly', createOpts.ranked);
   renderFramesSeg();
 }
 const renderMaxSeg = segBind('#maxSeg', () => (isRacketSport(createOpts.game) ? 2 : createOpts.max), (v) => { createOpts.max = Number(v); });
 const RANKABLE = { bowling: true };
 segBind('#pointsSeg', () => createOpts.points, (v) => { createOpts.points = Number(v); });
+segBind('#onVbPointsSeg', () => createOpts.vbPoints, (v) => { createOpts.vbPoints = Number(v); });
 function renderCreateGame() {
   const g = createOpts.game;
   const pp = g === 'pingpong';
   for (const b of $$('#online [data-game]')) b.classList.toggle('on', b.dataset.game === g);
   $('#framesField').classList.toggle('hidden', g !== 'bowling');
   $('#pointsField').classList.toggle('hidden', !pp);
+  $('#vbPointsField').classList.toggle('hidden', g !== 'volleyball');
   $('#maxSeg').classList.toggle('readonly', isRacketSport(g));
   $('#rankedSeg').classList.toggle('readonly', !RANKABLE[g]);
   if (!RANKABLE[g]) createOpts.ranked = false;
   renderMaxSeg();
   renderRankedSeg();
   renderRankedHint();
-  if (pp) $('#rankedHint').textContent = 'Tischtennis online: genau 2 Spieler, ohne Wertung.';
-  if (g === 'basketball') $('#rankedHint').textContent = 'Basketball online: bis zu 8 Spieler, ohne Wertung.';
-  if (g === 'tennis') $('#rankedHint').textContent = 'Tennis online: genau 2 Spieler, Best of 3 Spiele, ohne Wertung.';
 }
 for (const b of $$('#online [data-game]')) b.addEventListener('click', () => { createOpts.game = b.dataset.game; renderCreateGame(); });
 renderVisHint();
@@ -792,7 +833,7 @@ $('#createBtn').addEventListener('click', () => busy($('#createBtn'), async () =
   setOnlineErr('');
   const name = $('#lobbyName').value.replace(/\s+/g, ' ').trim() || defaultLobbyName();
   try {
-    const s = await OnlineSession.create({ name: name.slice(0, 32), ...createOpts });
+    const s = await OnlineSession.create({ name: name.slice(0, 32), ...createOpts, points: createOpts.game === 'volleyball' ? createOpts.vbPoints : createOpts.points });
     enterRoom(s);
   } catch (e) {
     console.warn(e);
@@ -842,9 +883,10 @@ async function refreshLobbies() {
       const pp = l.game === 'pingpong';
       const hb = l.game === 'basketball';
       const tn = l.game === 'tennis';
+      const vb = l.game === 'volleyball';
       return `<li class="lobby-item ${open ? '' : 'closed'}">
-        <span class="lobby-ico">${pp || hb || tn ? artSvg(l.game) : PIN_MARK}</span>
-        <div class="lobby-main"><span class="nm">${esc(l.name)}</span><span class="meta">${l.ranked ? `<span class="tag ranked">${icon('trophy')}Ranked</span>` : ''}${SPORTS[l.game] || 'Bowling'} · ${esc(l.host || 'Unbekannt')} · ${pp ? `bis ${l.points || 11}` : hb ? '25 Würfe' : tn ? `Best of ${l.games || 3}` : l.frames === 5 ? '5 Frames' : '10 Frames'}</span></div>
+        <span class="lobby-ico">${pp || hb || tn || vb ? artSvg(l.game) : PIN_MARK}</span>
+        <div class="lobby-main"><span class="nm">${esc(l.name)}</span><span class="meta">${l.ranked ? `<span class="tag ranked">${icon('trophy')}Ranked</span>` : ''}${SPORTS[l.game] || 'Bowling'} · ${esc(l.host || 'Unbekannt')} · ${pp ? `bis ${l.points || 11}` : vb ? `Satz bis ${l.points || 15}` : hb ? '25 Würfe' : tn ? `Best of ${l.games || 3}` : l.frames === 5 ? '5 Frames' : '10 Frames'}</span></div>
         <span class="lobby-count"><b>${l.count}</b>/${l.max}</span>
         <span class="chip ${open ? 'ok' : ''}"><span class="dot"></span>${state}</span>
         <button class="btn btn-secondary btn-sm" data-join="${esc(l.code)}" ${open ? '' : 'disabled'}>Beitreten</button>
@@ -935,6 +977,7 @@ $('#copyInvite').addEventListener('click', async () => {
 
 const renderRoomFrames = segBind('#roomFramesSeg', () => online?.meta?.frames ?? 10, (v) => online?.updateMeta({ frames: Number(v) }));
 const renderRoomPoints = segBind('#roomPointsSeg', () => online?.meta?.points ?? 11, (v) => online?.updateMeta({ points: Number(v) }));
+const renderRoomVbPoints = segBind('#roomVbPointsSeg', () => online?.meta?.points ?? 15, (v) => online?.updateMeta({ points: Number(v) }));
 const renderRoomVis = segBind('#roomVisSeg', () => online?.meta?.visibility ?? 'public', (v) => online?.updateMeta({ visibility: v }));
 
 function connBadge(state) {
@@ -953,7 +996,9 @@ function renderRoom() {
   $('#roomEyebrow').textContent = `${m.ranked ? 'Ranked' : 'Online'} · ${SPORTS[m.game] || 'Bowling'}${m.visibility === 'private' ? ' · Privat' : ''}`;
   $('#roomFramesRow').classList.toggle('hidden', (m.game || 'bowling') !== 'bowling');
   $('#roomPointsRow').classList.toggle('hidden', !pp);
+  $('#roomVbPointsRow').classList.toggle('hidden', m.game !== 'volleyball');
   renderRoomPoints();
+  renderRoomVbPoints();
   $('#lobbyCode').textContent = online.code;
 
   // Farben nach Reihenfolge aller Spieler
@@ -993,8 +1038,9 @@ function renderRoom() {
   $('#framesDesc').textContent = m.frames === 5 ? 'Kurze Runde, ca. halb so lang' : 'Ein komplettes Spiel';
   $('#visDesc').textContent = m.visibility === 'public' ? 'In der Liste offener Lobbys' : 'Nur mit Code oder Link';
   $('#roomStartBtn').classList.toggle('hidden', !host);
-  $('#roomStartBtn').disabled = pp ? all.length !== 2 : all.length === 0;
-  $('#roomStartBtn').title = pp && all.length !== 2 ? 'Tischtennis braucht genau 2 Spieler' : '';
+  const duel = isRacketSport(m.game);
+  $('#roomStartBtn').disabled = duel ? all.length !== 2 : all.length === 0;
+  $('#roomStartBtn').title = duel && all.length !== 2 ? `${SPORTS[m.game]} braucht genau 2 Spieler` : '';
   $('#roomWait').classList.toggle('hidden', host);
   updateResultActions();
 }
@@ -1105,8 +1151,10 @@ function renderStats(u) {
     ['Trefferquote', hb.shots ? `${Math.round((hb.made / hb.shots) * 100)} %` : '–'], ['Swishes', hb.swishes || 0], ['Perfekte Positionen', hb.perfect || 0]];
   const tn = u?.stats?.tennis || {};
   const tnCells = [['Spiele', tn.games || 0], ['Siege', tn.wins || 0], ['Gewonnene Games', tn.gamesWon || 0], ['Asse', tn.aces || 0], ['Winner', tn.winners || 0], ['Siege gegen CPU (Schwer)', tn.hardWins || 0]];
+  const vb = u?.stats?.volleyball || {};
+  const vbCells = [['Spiele', vb.games || 0], ['Siege', vb.wins || 0], ['Punkte', vb.points || 0], ['Asse', vb.aces || 0], ['Angriffspunkte', vb.kills || 0], ['Abwehraktionen', vb.digs || 0]];
   const cell = ([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`;
-  $('#statsGrid').innerHTML = `<div class="stat-title">Bowling</div>${cells.map(cell).join('')}<div class="stat-title">Tischtennis</div>${ppCells.map(cell).join('')}<div class="stat-title">Basketball</div>${hbCells.map(cell).join('')}<div class="stat-title">Tennis</div>${tnCells.map(cell).join('')}`;
+  $('#statsGrid').innerHTML = `<div class="stat-title">Bowling</div>${cells.map(cell).join('')}<div class="stat-title">Tischtennis</div>${ppCells.map(cell).join('')}<div class="stat-title">Basketball</div>${hbCells.map(cell).join('')}<div class="stat-title">Tennis</div>${tnCells.map(cell).join('')}<div class="stat-title">Volleyball</div>${vbCells.map(cell).join('')}`;
 }
 
 function renderRewards(u) {
@@ -1327,7 +1375,9 @@ window.addEventListener('keydown', (e) => {
     // F/D: erster Spieler ohne Handy, J/K: zweiter
     const rg = racketGame();
     const target = rg.players.filter((q) => q.guest)[k === 'f' || k === 'd' ? 0 : 1];
-    if (target) rg.stroke(target.id, { stroke: k === 'f' || k === 'j' ? 'fh' : 'bh', power: e.shiftKey ? 0.95 : 0.6 });
+    // Volleyball: D/K = leichter Ball (Lob), F/J = Angriff, mit Umschalt = Schmetterball mit voller Kraft
+    const soft = rg === volley && (k === 'd' || k === 'k');
+    if (target) rg.stroke(target.id, { stroke: k === 'f' || k === 'j' ? 'fh' : 'bh', power: soft ? 0.2 : e.shiftKey ? 0.95 : 0.6 });
     e.preventDefault();
     return;
   }
@@ -1387,6 +1437,7 @@ function renderSport() {
   for (const b of $$('#lobby [data-game]')) b.classList.toggle('on', b.dataset.game === sport);
   $('#ppOptions').classList.toggle('hidden', sport !== 'pingpong');
   $('#tnOptions')?.classList.toggle('hidden', sport !== 'tennis');
+  $('#vbOptions')?.classList.toggle('hidden', sport !== 'volleyball');
   $('#bowlOptions').classList.toggle('hidden', sport !== 'bowling');
   $('#hbOptions')?.classList.toggle('hidden', sport !== 'basketball');
   $('#lobbyTitle').textContent = SPORTS[sport];
@@ -1404,6 +1455,8 @@ segBind('#ppCpuSeg', () => ppCpu, (v) => { ppCpu = v; localStorage.setItem('sb-p
 segBind('#ppPointsSeg', () => ppPoints, (v) => { ppPoints = Number(v); localStorage.setItem('sb-pp-points', v); });
 segBind('#tnCpuSeg', () => tnCpu, (v) => { tnCpu = v; localStorage.setItem('sb-tn-cpu', v); });
 segBind('#tnGamesSeg', () => tnGames, (v) => { tnGames = Number(v); localStorage.setItem('sb-tn-games', v); });
+segBind('#vbCpuSeg', () => vbCpu, (v) => { vbCpu = v; localStorage.setItem('sb-vb-cpu', v); });
+segBind('#vbPointsSeg', () => vbPoints, (v) => { vbPoints = Number(v); localStorage.setItem('sb-vb-points', v); });
 renderSport();
 $('#progressCard').addEventListener('click', () => openProfile());
 renderProgress();
@@ -1433,4 +1486,4 @@ if (localStorage.getItem('sb-google') === '1' || localStorage.getItem('sb-has-pr
 })();
 
 // Testzugang für automatisierte Prüfungen
-window.__sb = { get game() { return game; }, get pong() { return pong; }, get tennis() { return tennis; }, setSport: (v) => { sport = v; renderSport(); }, players: () => players, uid: () => userData()?.uid, user: () => userData(), startGame, online: () => online, addGuest: () => $$('.guest-btn')[0].click(), show };
+window.__sb = { get game() { return game; }, get pong() { return pong; }, get tennis() { return tennis; }, get volley() { return volley; }, setSport: (v) => { sport = v; renderSport(); }, players: () => players, uid: () => userData()?.uid, user: () => userData(), startGame, online: () => online, addGuest: () => $$('.guest-btn')[0].click(), show };

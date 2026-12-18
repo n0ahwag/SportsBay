@@ -158,6 +158,7 @@ body.in-game #beach { display: none; }
 .game-tile .tile-art.orange { background: linear-gradient(180deg, #ffe2c2, #ffb26b); }
 .game-tile .tile-art.lime { background: linear-gradient(180deg, #effac0, #c5e36a); }
 .game-tile .tile-art.court { background: linear-gradient(180deg, #d3e2ff, #7f9ff0); }
+.game-tile .tile-art.sand { background: linear-gradient(180deg, #fff0c9, #f5c96b); }
 .game-tile svg.art { width: 74%; height: 74%; }
 .game-tile b { font-family: var(--display); font-weight: 600; font-size: 17px; text-transform: uppercase; letter-spacing: 0.02em; color: var(--text); }
 .game-tile.on { border-color: var(--accent); box-shadow: 0 5px 0 #0f6fb8; }
@@ -245,13 +246,15 @@ body:not(.has-remote) .key-hints { display: none; }
 
 /* Spielauswahl in den Lobbys */
 .game-tiles.sm { gap: 10px; }
-.game-tiles.sm .game-tile { width: auto; flex: 1; flex-direction: row; padding: 6px 12px 6px 6px; gap: 10px; border-radius: 18px; text-align: left; }
-.game-tiles.sm .tile-art { width: 46px; height: 46px; aspect-ratio: auto; border-radius: 12px; flex: none; }
-.game-tiles.sm .game-tile b { font-size: 15px; }
+/* fünf Spiele: Bild über dem Namen, damit alle nebeneinander passen */
+.game-tiles.sm .game-tile { width: auto; flex: 1 1 0; flex-direction: column; padding: 7px 6px 8px; gap: 6px; border-radius: 18px; text-align: center; min-width: 0; }
+.game-tiles.sm .tile-art { width: 100%; height: 50px; aspect-ratio: auto; border-radius: 12px; flex: none; }
+.game-tiles.sm .game-tile b { font-size: clamp(11.5px, 1.25vw, 14px); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game-tiles.sm .soon-tag { top: -9px; right: -6px; font-size: 11.5px; padding: 2px 8px; }
 .panel-head.mt { margin-top: 22px; }
 .create .game-tiles.sm .game-tile b { font-size: 13.5px; }
 .progress-card .xpbar { background: #d6e6f5; }
+.create .game-tiles.sm { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
 .create .game-tiles.sm .game-tile { flex-direction: column; padding: 8px 6px 8px; gap: 6px; text-align: center; min-width: 0; }
 .create .game-tiles.sm .tile-art { width: 100%; height: 46px; }
 .create .game-tiles.sm .game-tile b { font-size: 12.5px; }
@@ -320,6 +323,8 @@ body:not(.has-remote) .key-hints { display: none; }
 .tn-board .pp-row b.tn-games { min-width: 34px; font-size: 26px; color: #1864ab; text-align: center; background: #eaf3fb; border-radius: 10px; padding: 3px 0 1px; }
 .tn-board .pp-row b.tn-pts { min-width: 54px; }
 .tn-board .pp-row .srv-ball { background: radial-gradient(circle at 35% 35%, #f4ffb0, #b7d61c); }
+/* Volleyball: Aufschlag-Ball in den Farben des Spielballs */
+.vb-board .pp-row .srv-ball { width: 15px; height: 15px; background: conic-gradient(from -30deg, #ffc61a 0 120deg, #fff 120deg 240deg, #1d5fd6 240deg 360deg); box-shadow: inset 0 0 0 1.5px #24364f; }
 .stat-grid .stat-title { grid-column: 1 / -1; font-family: var(--display); font-weight: 600; font-size: 14px; color: var(--muted); margin-top: 4px; }
 /* Zeitlupe bei Schmetterball-Chance */
 #hud { transition: box-shadow 0.15s; }

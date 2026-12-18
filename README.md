@@ -1,6 +1,6 @@
-# SportsBay 🎳🏓🏀🎾
+# SportsBay 🎳🏓🏀🎾🏐
 
-Sportspiele im Browser, bei denen das **Handy der Controller** ist. Es gibt **Bowling**, **Tischtennis**, **Basketball** und **Tennis**, alle lokal und online.
+Sportspiele im Browser, bei denen das **Handy der Controller** ist. Es gibt **Bowling**, **Tischtennis**, **Basketball**, **Tennis** und **Beachvolleyball**, alle lokal und online.
 
 - Das Spielbild läuft auf dem **Laptop/PC oder iPad** (im Browser).
 - Jedes Handy (iPhone oder Android) scannt einen QR-Code und wird zum Controller. Eine App braucht man nicht.
@@ -39,8 +39,9 @@ eingeben). Außerhalb des Spiels zeigt das Handy ein Steuerkreuz mit **A** (Ausw
 am Bildschirm ist gelb umrandet. Am Laptop gehen auch Pfeiltasten, Enter und Esc.
 
 Alle Spiele laufen in der **Ich-Perspektive** (First Person): Du siehst Bahn, Tisch, Korb oder Platz aus den Augen deiner Figur,
-beim Tischtennis und Tennis mit deinem Schläger im Bild, beim Basketball mit deinen Händen am Ball.
-Spielen beim Tischtennis oder Tennis zwei an einem Bildschirm, zeigt eine Kamera von schräg oben beide Spieler.
+beim Tischtennis und Tennis mit deinem Schläger im Bild, beim Basketball und Volleyball mit deinen Händen am Ball.
+Spielen beim Tischtennis oder Tennis zwei an einem Bildschirm, zeigt eine Kamera von schräg oben beide Spieler,
+beim Volleyball eine Fernsehkamera von der Seite.
 
 **Grafik:** Bowlinghalle, Strand, Spielfiguren und Lichtstimmung sind im verspielten Stil, aber mit hoher Auflösung,
 weichen Schatten, Umgebungslicht und Kantenglättung. Die Qualität passt sich automatisch dem Gerät an
@@ -95,6 +96,22 @@ Tasten: erster Spieler ohne Handy **F** = Vorhand, **D** = Rückhand; zweiter **
 5. **Online:** genau 2 Spieler an zwei Bildschirmen (oder beide an einem), immer Best of 3.
 6. Ohne Handy: seitlich wischen oder Tasten wie beim Tischtennis (**F**/**D** bzw. **J**/**K**, mit **Shift** fester).
 
+## Beachvolleyball
+
+1. In **Lokal spielen** die Kachel **Volleyball** wählen. Gespielt wird 2 gegen 2 im Sand: Du hast einen **Computer-Partner**.
+   Allein spielt ihr gegen ein Computer-Team (Leicht, Mittel, Schwer), zu zweit hat jeder einen Partner und ihr spielt gegeneinander.
+2. Gezählt wird mit **Rally-Punkten**: Jeder Ballwechsel gibt einen Punkt, ein Satz geht bis **7**, **15** oder **21** mit 2 Punkten Vorsprung.
+   Wer den Punkt macht, schlägt auf; im Team wechseln sich beide beim Aufschlag ab.
+3. **Aufschlag:** einmal schwingen wirft den Ball hoch, nochmal schwingen, wenn er oben ist (Sprungaufschlag).
+   Gutes Timing = Aufschlag nah an die Linien, fester = schneller; zu fest geht leichter ins Aus.
+4. **Ballwechsel:** Deine Figur läuft von selbst zum Ball, du bestimmst den **Moment**. Wer annimmt, greift auch an:
+   **Annahme/Abwehr** (Bagger) → dein Partner spielt zu (**Pritschen**) → du springst zum **Angriff**.
+   Kommt der Partner nicht dran, spielst du selbst zu. Der Partner blockt am Netz, du wehrst hinten ab, notfalls mit Hechtbagger.
+5. **Angriff:** fest schwingen = Angriffsschlag, locker = **Lob** über den Block. Gute Zuspiele zeigen einen **lila Ring** mit **Zeitlupe**:
+   jetzt fest schlagen für einen **Schmetterball**.
+6. **Online:** genau 2 Spieler an zwei Bildschirmen (oder beide an einem), jeder mit seinem Computer-Partner. Den Satz bis 7, 15 oder 21 wählt der Gastgeber.
+7. Ohne Handy: wischen (schnell = fest, langsam = Lob) oder Tasten **F** bzw. **J** (mit **Shift** fester), **D** bzw. **K** für den Lob.
+
 ## Online spielen
 
 1. Jeder Ort öffnet SportsBay auf seinem Bildschirm und wählt **Online spielen**.
@@ -139,6 +156,7 @@ Bestenliste muss zum Profil passen, Ranked nur mit Google-Konto). Wer es darauf 
 | Tischtennis: Ballflug, 3D-Szene am Strand, Ablauf, CPU-Gegner | `js/pingpong/sim.js`, `scene.js`, `game.js` |
 | Basketball: Wurfphysik, Strandplatz, Ablauf | `js/basketball/sim.js`, `scene.js`, `game.js` |
 | Tennis: Ballflug mit Luftwiderstand, Platz mit Tribünen, Zählung, CPU-Gegner | `js/tennis/sim.js`, `scene.js`, `game.js` |
+| Beachvolleyball: Ballflug, Sandplatz mit Netz und Tribünen, Spielzüge, Block, CPU-Partner und -Team | `js/volleyball/sim.js`, `scene.js`, `game.js` |
 | Grafik: Renderer mit Qualitätsstufen, Spielfiguren, Strand | `js/gfx/core.js`, `avatar.js`, `outdoor.js` |
 | Sounds (synthetisch, keine Dateien) | `js/sound.js` |
 | Bibliotheken (lokal eingebunden) | `lib/` – three.js, cannon-es, PeerJS, qrcode-generator, Firebase (gebündelt) |
@@ -153,11 +171,12 @@ Bestenliste muss zum Profil passen, Ranked nur mit Google-Konto). Wer es darauf 
   Die Drehung um die senkrechte Achse (Schwerkraftrichtung, während des Schlags mit dem Gyroskop mitgedreht) ergibt die Seite:
   gegen den Uhrzeigersinn = Vorhand bei Rechtshändern, Rückhand bei Linkshändern. Die höchste Drehgeschwindigkeit ergibt die Kraft.
   Der Bildschirm vergleicht den Zeitpunkt (mit Ausgleich für die Funkverzögerung) mit dem idealen Treffmoment.
-- **Tischtennis und Tennis online:** Die Ballphysik ist so gebaut, dass jeder Bildschirm aus einem Schlag (Position, Tempo, Drall) dieselbe Flugbahn berechnet.
+- **Tischtennis, Tennis und Volleyball online:** Die Ballphysik ist so gebaut, dass jeder Bildschirm aus einem Schlag (Position, Tempo, Drall) dieselbe Flugbahn berechnet.
   Übertragen werden deshalb nur Schläge und Punkte: per Direktverbindung und zusätzlich zuverlässig in Firebase (`game/ev`), doppelt Ankommendes wird ignoriert.
   Ein empfangener Schlag wird um die gemessene Laufzeit vorgespult. Das Timing des eigenen Schlags wird am eigenen Bildschirm bewertet,
   also ohne Verzögerung. Über einen Punkt entscheidet der Bildschirm des Spielers, der den Ball zurückspielen müsste.
   Beim Tennis kommen Hochwurf, Fangen und Schiedsrichter-Entscheidungen (Punkt, Fehler, Spielstand) als eigene Ereignisse dazu.
+  Beim Volleyball steuert jeder Bildschirm sein Team (Spieler und Computer-Partner); Ballkontakte samt Block werden genauso übertragen.
 - **Grafik:** Ein gemeinsamer three.js-Renderer (`js/gfx/core.js`) für alle Spiele: physikalisch basierte Materialien, Umgebungslicht aus der Szene,
   weiche Schatten, Ambient Occlusion (GTAO), Bloom, Kantenglättung und eine Farbabstimmung zum Schluss.
   Läuft ein Gerät zu langsam, schaltet die automatische Stufe herunter (Hoch → Mittel → Niedrig).

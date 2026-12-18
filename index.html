@@ -69,7 +69,7 @@
       <div class="key-hints" id="keyHints"><span><b class="key">A</b>Auswählen</span><span><b class="key b">B</b>Zurück</span></div>
       <span class="spacer"></span>
       <button class="pill-btn ghost" data-privacy>Datenschutz</button>
-      <span class="pill-btn ghost static">SportsBay v1.7</span>
+      <span class="pill-btn ghost static">SportsBay v1.8</span>
     </footer>
   </div>
 </section>
@@ -107,8 +107,9 @@
         <div class="game-tiles sm" data-game-pick>
             <button class="game-tile on" data-game="bowling"><span class="tile-art"><i data-art="bowling"></i></span><b>Bowling</b></button>
             <button class="game-tile" data-game="pingpong"><span class="tile-art pink"><i data-art="pingpong"></i></span><b>Tischtennis</b></button>
-            <button class="game-tile" data-game="basketball"><span class="tile-art orange"><i data-art="basketball"></i></span><b>Basketball</b><span class="soon-tag new">Neu</span></button>
-            <button class="game-tile" data-game="tennis"><span class="tile-art court"><i data-art="tennis"></i></span><b>Tennis</b><span class="soon-tag new">Neu</span></button>
+            <button class="game-tile" data-game="basketball"><span class="tile-art orange"><i data-art="basketball"></i></span><b>Basketball</b></button>
+            <button class="game-tile" data-game="tennis"><span class="tile-art court"><i data-art="tennis"></i></span><b>Tennis</b></button>
+            <button class="game-tile" data-game="volleyball"><span class="tile-art sand"><i data-art="volleyball"></i></span><b>Volleyball</b><span class="soon-tag new">Neu</span></button>
           </div>
         <div id="ppOptions" class="pp-options hidden">
           <div class="setting">
@@ -128,6 +129,16 @@
           <div class="setting">
             <div><div class="setting-name">Matchlänge</div><div class="setting-desc">Gewonnene Spiele zum Sieg</div></div>
             <div class="seg" id="tnGamesSeg"><button data-v="1">1 Spiel</button><button data-v="3">Best of 3</button><button data-v="5">Best of 5</button></div>
+          </div>
+        </div>
+        <div id="vbOptions" class="pp-options hidden">
+          <div class="setting">
+            <div><div class="setting-name">Computer-Team</div><div class="setting-desc">Gegner, wenn du allein spielst</div></div>
+            <div class="seg" id="vbCpuSeg"><button data-v="easy">Leicht</button><button data-v="mid">Mittel</button><button data-v="hard">Schwer</button></div>
+          </div>
+          <div class="setting">
+            <div><div class="setting-name">Satz bis</div><div class="setting-desc">Mit 2 Punkten Vorsprung</div></div>
+            <div class="seg" id="vbPointsSeg"><button data-v="7">7</button><button data-v="15">15</button><button data-v="21">21</button></div>
           </div>
         </div>
         <div class="panel-head mt"><h2>Spieler</h2><span id="playerCount" class="count">0 / 4</span></div>
@@ -172,8 +183,9 @@
           <div class="game-tiles sm" data-game-pick>
             <button class="game-tile on" data-game="bowling"><span class="tile-art"><i data-art="bowling"></i></span><b>Bowling</b></button>
             <button class="game-tile" data-game="pingpong"><span class="tile-art pink"><i data-art="pingpong"></i></span><b>Tischtennis</b></button>
-            <button class="game-tile" data-game="basketball"><span class="tile-art orange"><i data-art="basketball"></i></span><b>Basketball</b><span class="soon-tag new">Neu</span></button>
-            <button class="game-tile" data-game="tennis"><span class="tile-art court"><i data-art="tennis"></i></span><b>Tennis</b><span class="soon-tag new">Neu</span></button>
+            <button class="game-tile" data-game="basketball"><span class="tile-art orange"><i data-art="basketball"></i></span><b>Basketball</b></button>
+            <button class="game-tile" data-game="tennis"><span class="tile-art court"><i data-art="tennis"></i></span><b>Tennis</b></button>
+            <button class="game-tile" data-game="volleyball"><span class="tile-art sand"><i data-art="volleyball"></i></span><b>Volleyball</b><span class="soon-tag new">Neu</span></button>
           </div>
         </div>
         <label class="field">
@@ -193,6 +205,10 @@
           <div class="field hidden" id="pointsField">
             <span class="field-label">Spiel bis</span>
             <div class="seg" id="pointsSeg"><button data-v="5">5</button><button data-v="11">11</button><button data-v="21">21</button></div>
+          </div>
+          <div class="field hidden" id="vbPointsField">
+            <span class="field-label">Satz bis</span>
+            <div class="seg" id="onVbPointsSeg"><button data-v="7">7</button><button data-v="15">15</button><button data-v="21">21</button></div>
           </div>
           <div class="field">
             <span class="field-label">Max. Spieler</span>
@@ -268,6 +284,10 @@
           <div class="setting hidden" id="roomPointsRow">
             <div><div class="setting-name">Spiel bis</div><div class="setting-desc">Mit 2 Punkten Vorsprung · genau 2 Spieler</div></div>
             <div class="seg host-only" id="roomPointsSeg"><button data-v="5">5</button><button data-v="11">11</button><button data-v="21">21</button></div>
+          </div>
+          <div class="setting hidden" id="roomVbPointsRow">
+            <div><div class="setting-name">Satz bis</div><div class="setting-desc">Mit 2 Punkten Vorsprung · genau 2 Spieler</div></div>
+            <div class="seg host-only" id="roomVbPointsSeg"><button data-v="7">7</button><button data-v="15">15</button><button data-v="21">21</button></div>
           </div>
           <div class="setting">
             <div><div class="setting-name">Sichtbarkeit</div><div class="setting-desc" id="visDesc"></div></div>

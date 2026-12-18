@@ -232,6 +232,89 @@ export class Sound {
     }
   }
 
+  /** Beachvolleyball: Schlag (hit), Bagger (bump), Pritschen (set), Sand, Netz (net), Block, Hochwerfen (toss), Pfiff (whistle) */
+  volley(kind, strength = 0.6) {
+    if (!this.ready) return;
+    const now = this.ctx.currentTime;
+    const s = Math.max(0.05, Math.min(1, strength));
+    const tone = (f0, f1, dur, vol, type = 'sine', at = 0) => {
+      const o = this.ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, now + at);
+      o.frequency.exponentialRampToValueAtTime(f1, now + at + dur);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now + at);
+      g.gain.exponentialRampToValueAtTime(vol, now + at + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + at + dur);
+      o.connect(g).connect(this.master);
+      o.start(now + at);
+      o.stop(now + at + dur + 0.02);
+    };
+    const noise = (type, f, q, dur, vol, f1 = f, at = 0) => {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noise;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = type;
+      bp.frequency.setValueAtTime(f, now + at);
+      bp.frequency.exponentialRampToValueAtTime(f1, now + at + dur);
+      bp.Q.value = q;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now + at);
+      g.gain.exponentialRampToValueAtTime(vol, now + at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + at + dur);
+      src.connect(bp).connect(g).connect(this.master);
+      src.start(now + at, Math.random());
+      src.stop(now + at + dur + 0.02);
+    };
+    if (kind === 'hit') {
+      // flache Hand auf den Ball: kurzer Klatsch mit dumpfem Kern
+      noise('bandpass', 1500 + s * 900, 0.9, 0.06, 0.42 * (0.45 + s * 0.55));
+      tone(230 + s * 90, 95, 0.1, 0.32 * (0.4 + s * 0.6));
+    } else if (kind === 'bump') {
+      // Unterarme: weicher, tiefer
+      tone(170, 80, 0.11, 0.3 * (0.5 + s * 0.5));
+      noise('lowpass', 900, 0.8, 0.06, 0.2 * (0.5 + s * 0.5));
+    } else if (kind === 'set') {
+      // Fingerspitzen: leises, kurzes Klopfen
+      noise('bandpass', 1100, 1.4, 0.05, 0.18);
+      tone(300, 170, 0.06, 0.14);
+    } else if (kind === 'block') {
+      noise('bandpass', 1300, 0.9, 0.06, 0.4);
+      tone(210, 90, 0.12, 0.3);
+      noise('bandpass', 900, 1.2, 0.05, 0.18, 900, 0.035);
+    } else if (kind === 'sand') {
+      // dumpfer Aufprall und rieselnder Sand
+      tone(120, 55, 0.14, 0.3 * (0.4 + s * 0.6));
+      noise('lowpass', 700, 0.7, 0.1, 0.2 * (0.4 + s * 0.6));
+      noise('highpass', 3200, 0.6, 0.35, 0.06 * (0.4 + s * 0.6), 2400, 0.03);
+    } else if (kind === 'net') {
+      noise('bandpass', 650, 2, 0.26, 0.24, 360);
+      tone(140, 90, 0.14, 0.12, 'triangle');
+    } else if (kind === 'toss') {
+      noise('bandpass', 1300, 1.5, 0.24, 0.06, 650);
+    } else if (kind === 'whistle') {
+      // Schiedsrichterpfiff mit leichtem Trillern
+      const dur = 0.42;
+      const o = this.ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(2900, now);
+      const lfo = this.ctx.createOscillator();
+      lfo.frequency.value = 28;
+      const depth = this.ctx.createGain();
+      depth.gain.value = 120;
+      lfo.connect(depth).connect(o.frequency);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.09 * s * 2, now + 0.02);
+      g.gain.setValueAtTime(0.09 * s * 2, now + dur - 0.08);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      o.connect(g).connect(this.master);
+      o.start(now); lfo.start(now);
+      o.stop(now + dur + 0.02); lfo.stop(now + dur + 0.02);
+      noise('bandpass', 2900, 3, dur, 0.03 * s * 2);
+    }
+  }
+
   /** Tischtennis: kind 'paddle' | 'table' | 'net' | 'floor' */
   pong(kind, strength = 0.6) {
     if (!this.ready) return;

@@ -75,6 +75,16 @@ export function gameXp(r) {
     if (r.players > 1 && r.place === 1) parts.push([r.cpu === 'hard' ? 'Sieg gegen CPU (Schwer)' : 'Sieg', r.cpu === 'hard' ? 60 : r.cpu === 'easy' ? 25 : 40]);
     return { total: Math.min(parts.reduce((a, p) => a + p[1], 0), 600), parts };
   }
+  if (r.game === 'volleyball') {
+    parts.push(['Satz beendet', 40]);
+    if (r.score) parts.push([`${r.score} Punkte`, r.score * 2]);
+    if (r.aces) parts.push([`${r.aces} × Ass`, r.aces * 6]);
+    if (r.kills) parts.push([`${r.kills} × Angriffspunkt`, r.kills * 4]);
+    if (r.smashes) parts.push([`${r.smashes} × Schmetterball`, r.smashes * 3]);
+    if (r.digs) parts.push([`${r.digs} × Abwehr`, r.digs * 2]);
+    if (r.players > 1 && r.place === 1) parts.push([r.cpu === 'hard' ? 'Sieg gegen CPU (Schwer)' : 'Sieg', r.cpu === 'hard' ? 60 : r.cpu === 'easy' ? 25 : 40]);
+    return { total: Math.min(parts.reduce((a, p) => a + p[1], 0), 600), parts };
+  }
   if (r.game === 'basketball') {
     parts.push(['Spiel beendet', 30]);
     if (r.score) parts.push([`${r.score} Treffer`, r.score * 4]);
@@ -176,9 +186,10 @@ export const QUESTS = [
   { id: 'hoops12', kind: 'hoops', target: 12, xp: 70, text: 'Triff 12 Körbe in einem Basketball-Spiel' },
   { id: 'swish3', kind: 'swish', target: 3, xp: 60, text: 'Wirf 3 Swishes beim Basketball' },
   { id: 'aces2', kind: 'aces', target: 2, xp: 60, text: 'Schlage 2 Asse beim Tennis' },
+  { id: 'kills3', kind: 'kills', target: 3, xp: 60, text: 'Mache 3 Angriffspunkte beim Volleyball' },
 ];
 export const DAILY_BONUS = 100;
-export const QUEST_ICONS = { strikes: 'bolt', spares: 'check', games: 'play', score: 'star', win: 'crown', online: 'globe', double: 'bolt', hoops: 'trophy', swish: 'star', aces: 'bolt' };
+export const QUEST_ICONS = { strikes: 'bolt', spares: 'check', games: 'play', score: 'star', win: 'crown', online: 'globe', double: 'bolt', hoops: 'trophy', swish: 'star', aces: 'bolt', kills: 'bolt' };
 
 /** Heutiges Datum (Gerätezeit) als 2026-12-14 */
 export function todayKey(d = new Date()) {
@@ -239,7 +250,7 @@ export function questState(daily, day = todayKey()) {
 
 /**
  * Ergebnis eines Spiels auf die Aufgaben anwenden.
- * r: { score, strikes, spares, doubles, won, online, frames, hoops, swishes, aces }
+ * r: { score, strikes, spares, doubles, won, online, frames, hoops, swishes, aces, kills }
  * Liefert { daily, completed: [Aufgaben], bonus: bool, xp }
  */
 export function applyQuests(daily, r, day = todayKey()) {
@@ -260,6 +271,7 @@ export function applyQuests(daily, r, day = todayKey()) {
     else if (q.kind === 'hoops') v = Math.max(old, r.hoops || 0);
     else if (q.kind === 'swish') v = old + (r.swishes || 0);
     else if (q.kind === 'aces') v = old + (r.aces || 0);
+    else if (q.kind === 'kills') v = old + (r.kills || 0);
     next.p[q.id] = Math.min(v, 100000);
     if (!next.done[q.id] && v >= q.target) { next.done[q.id] = true; completed.push(q); }
   }

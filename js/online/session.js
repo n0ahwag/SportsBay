@@ -58,14 +58,15 @@ export class OnlineSession {
       const code = randomCode();
       const metaRef = fb.ref(db, `lobbies/${code}/meta`);
       const pp = settings.game === 'pingpong';
-      const game = ['pingpong', 'basketball', 'tennis'].includes(settings.game) ? settings.game : 'bowling';
-      const duel = pp || game === 'tennis'; // Schlägersport: genau 2 Spieler
+      const game = ['pingpong', 'basketball', 'tennis', 'volleyball'].includes(settings.game) ? settings.game : 'bowling';
+      const duel = pp || game === 'tennis' || game === 'volleyball'; // Duell: genau 2 Bildschirme/Spieler
       const meta = {
         name: settings.name, host: sid, visibility: settings.visibility, game,
         frames: game !== 'bowling' ? 10 : settings.ranked ? 10 : settings.frames, max: duel ? 2 : settings.max, status: 'open', created: fb.serverTimestamp(),
         ranked: !!settings.ranked && game === 'bowling',
       };
       if (pp) meta.points = [5, 11, 21].includes(settings.points) ? settings.points : 11;
+      if (game === 'volleyball') meta.points = [7, 15, 21].includes(settings.points) ? settings.points : 15;
       const res = await fb.runTransaction(metaRef, (cur) => (cur ? undefined : meta), { applyLocally: false }).catch(() => null);
       if (res?.committed) {
         const s = new OnlineSession(code, sid);
@@ -201,9 +202,9 @@ export class OnlineSession {
     }
   }
 
-  /** Tischtennis und Tennis: Schläge und Punkte (zusätzlich zur Direktverbindung zuverlässig über Firebase) */
+  /** Tischtennis, Tennis und Volleyball: Schläge und Punkte (zusätzlich zur Direktverbindung zuverlässig über Firebase) */
   listenEvents(g) {
-    const key = g?.game === 'pingpong' || g?.game === 'tennis' ? `${g.round}` : null;
+    const key = ['pingpong', 'tennis', 'volleyball'].includes(g?.game) ? `${g.round}` : null;
     if (this.evKey === key) return;
     this.evUnsub?.();
     this.evUnsub = null;

@@ -152,11 +152,12 @@ function render() {
   if (!s) return;
   const kind = s.mode === 'lobby' ? s.sport : s.game?.kind || s.sport;
   const tn = kind === 'tennis';
-  const pp = kind === 'pingpong' || tn; // Schlägersport
+  const vb = kind === 'volleyball';
+  const pp = kind === 'pingpong' || tn || vb; // Schwung-Sportarten: Handy wie Schläger bzw. Arm
   const hb = kind === 'basketball';
-  sportNow = tn ? 'tennis' : pp ? 'pingpong' : hb ? 'basketball' : 'bowling';
+  sportNow = tn ? 'tennis' : vb ? 'volleyball' : pp ? 'pingpong' : hb ? 'basketball' : 'bowling';
   for (const el of document.querySelectorAll('.only-pp')) el.classList.toggle('hidden', !pp);
-  if (pp) renderRacketHelp(tn);
+  if (pp) renderRacketHelp(sportNow);
   for (const el of document.querySelectorAll('.only-bowling')) el.classList.toggle('hidden', pp || hb);
   for (const el of document.querySelectorAll('.only-hoops')) el.classList.toggle('hidden', !hb);
   paddle.enabled = pp && hasGyro && !forceSwipe && !!s.you && s.mode !== 'over';
@@ -205,7 +206,7 @@ function render() {
   // Spiel
   show('sPlay');
   const g = s.game;
-  const racket = g.kind === 'pingpong' || g.kind === 'tennis';
+  const racket = g.kind === 'pingpong' || g.kind === 'tennis' || g.kind === 'volleyball';
   $('#ppPlay').classList.toggle('hidden', !racket);
   if (racket) { renderPong(s, g); return; }
   if (g.kind === 'basketball') { renderHoops(s, g); return; }
@@ -269,14 +270,22 @@ function hoopsVerdict(power, ideal = 50) {
 const STROKE = { fh: 'Vorhand', bh: 'Rückhand' };
 const TYPE = { smash: 'Schmetterball!', attack: 'Angriff', drive: 'Konter', push: 'Schupf', mishit: 'Verschlagen' };
 const TN_TYPE = { smash: 'Schmetterball!', power: 'Power-Schlag', drive: 'Grundschlag', slice: 'Slice', mishit: 'Verschlagen' };
+const VB_TYPE = { pass: 'Annahme', dig: 'Abwehr', set: 'Zuspiel', bump: 'Bagger-Zuspiel', smash: 'Schmetterball!', attack: 'Angriff', shot: 'Lob', free: 'Freeball', shank: 'Verschlagen', mishit: 'Verschlagen' };
+const VB_WANT = { recv: 'Annahme – baggern!', dig: 'Abwehr – baggern!', set: 'Zuspiel – pritschen!', attack: 'Angriff – schlagen!' };
+const SPORT_NAME = { pingpong: 'Tischtennis', tennis: 'Tennis', volleyball: 'Volleyball' };
 
 let helpFor = null;
-function renderRacketHelp(tn) {
-  const want = tn ? 'tennis' : 'pingpong';
+function renderRacketHelp(want) {
   if (helpFor === want) return;
   helpFor = want;
-  $('#ppHead').textContent = `${tn ? 'Tennis' : 'Tischtennis'} · Schlaghand`;
-  $('#ppHelp').innerHTML = tn
+  const tn = want === 'tennis';
+  $('#ppHead').textContent = `${SPORT_NAME[want] || 'Tischtennis'} · Schlaghand`;
+  $('#ppPractice').textContent = want === 'volleyball' ? 'Schwing einmal fest und einmal locker' : 'Schwing einmal Vorhand und einmal Rückhand';
+  $('#ppOut').textContent = want === 'volleyball' ? 'Schwing das Handy, wenn der Ball bei dir ist' : 'Schwing das Handy wie einen Schläger';
+  $('#ppOut').className = 'pp-out';
+  $('#ppHelp').innerHTML = want === 'volleyball'
+    ? 'Handy in die Schlaghand nehmen. Du läufst automatisch zum Ball, du bestimmst nur den <b>Moment</b>: Annahme und Abwehr mit beiden Armen nach oben (<b>Bagger</b>), Zuspiel über dem Kopf (<b>Pritschen</b>), Angriff mit einem Schwung von oben. Fest = <b>Schmetterball</b> (lila Ring), locker = <b>Lob</b> über den Block. <b>Aufschlag:</b> einmal schwingen wirft den Ball hoch, nochmal schwingen, wenn er oben ist.'
+    : tn
     ? 'Handy wie einen Tennisschläger halten. <b>Aufschlag:</b> einmal schwingen wirft den Ball hoch, nochmal schwingen, wenn er ganz oben ist. Im Ballwechsel läufst du automatisch zum Ball: Vorhand quer vor den Körper, Rückhand mit dem Handrücken voran. Fester = schneller, lila Ring = fest schlagen für den <b>Schmetterball</b>.'
     : 'Handy wie einen Schläger halten. Kommt der Ball auf deine Vorhand-Seite, schwingst du quer vor den Körper (<b>Vorhand</b>). Auf der anderen Seite schlägst du mit dem Handrücken voran (<b>Rückhand</b>). Fester schwingen = schnellerer Ball, fest auf einen hohen Ball = <b>Schmetterball</b>. Kein Knopf nötig.';
 }
@@ -284,24 +293,26 @@ function renderRacketHelp(tn) {
 function renderPong(s, g) {
   const banner = $('#turnBanner');
   const tn = g.kind === 'tennis';
-  const title = tn ? 'Tennis' : 'Tischtennis';
+  const vb = g.kind === 'volleyball';
+  const title = SPORT_NAME[g.kind] || 'Tischtennis';
   const inMatch = g.players.some((p) => p.id === s.you.id);
   const score = tn ? g.players.map((p) => `${p.total} (${p.pts})`).join(' : ') : g.players.map((p) => p.total).join(' : ');
   const myServe = g.server?.id === s.you.id;
   if (!inMatch) {
     banner.innerHTML = `<span class="eyebrow">${title} · ${score}</span><div class="title">Du schaust zu</div>`;
     banner.className = 'banner';
-  } else if (tn && g.phase === 'toss' && myServe) {
+  } else if ((tn || vb) && g.phase === 'toss' && myServe) {
     banner.innerHTML = `<span class="eyebrow">${title} · ${esc(g.call || score)}</span><div class="title">Ball oben – jetzt schlagen!</div>`;
     banner.className = 'banner go';
   } else if (g.phase === 'serve' && myServe) {
-    banner.innerHTML = `<span class="eyebrow">${title} · ${esc(tn ? g.call || score : score)}</span><div class="title">${tn ? `${g.serveNo === 2 ? '2. Aufschlag' : 'Dein Aufschlag'} – schwingen = hochwerfen` : 'Dein Aufschlag – schwingen!'}</div>`;
+    banner.innerHTML = `<span class="eyebrow">${title} · ${esc(tn || vb ? g.call || score : score)}</span><div class="title">${tn || vb ? `${g.serveNo === 2 ? '2. Aufschlag' : 'Dein Aufschlag'} – schwingen = hochwerfen` : 'Dein Aufschlag – schwingen!'}</div>`;
     banner.className = 'banner go';
   } else if (g.waiting === s.you.id) {
-    banner.innerHTML = `<span class="eyebrow">${title} · ${esc(tn ? g.call || score : score)}</span><div class="title">Ball kommt – schlagen!</div>`;
-    banner.className = 'banner go';
+    const what = vb ? (g.ring ? 'Schmetterball – fest schlagen!' : VB_WANT[g.want] || 'Ball kommt – spielen!') : 'Ball kommt – schlagen!';
+    banner.innerHTML = `<span class="eyebrow">${title} · ${esc(tn || vb ? g.call || score : score)}</span><div class="title">${what}</div>`;
+    banner.className = `banner go${vb && g.ring ? ' smash' : ''}`;
   } else {
-    const sub = tn ? (g.target === 1 ? 'Ein Spiel' : `Best of ${g.target}`) : `bis ${g.target}`;
+    const sub = tn ? (g.target === 1 ? 'Ein Spiel' : `Best of ${g.target}`) : vb ? `Satz bis ${g.target}` : `bis ${g.target}`;
     banner.innerHTML = `<span class="eyebrow">${title} · ${sub}</span><div class="title">${esc(g.lastText && g.phase === 'point' ? g.lastText : tn ? g.call || score : score)}</div>`;
     banner.className = 'banner';
   }
@@ -310,7 +321,12 @@ function renderPong(s, g) {
   $('#ppButtons').classList.toggle('hidden', !(inMatch && (!hasGyro || forceSwipe)));
   const order = paddle.hand === 'L' ? ['fh', 'bh'] : ['bh', 'fh'];
   const btns = $('#ppButtons').querySelectorAll('[data-pp]');
-  btns.forEach((b, i) => { b.dataset.pp = order[i]; b.textContent = STROKE[order[i]]; b.className = `btn btn-lg ${order[i] === 'fh' ? 'btn-primary' : 'btn-secondary'}`; });
+  if (vb) {
+    // Volleyball: Seite egal, nur die Kraft zählt (locker = Lob, fest = Angriff/Schmetterball)
+    btns.forEach((b, i) => { b.dataset.pp = 'fh'; b.dataset.power = i ? '0.85' : '0.2'; b.textContent = i ? 'Spielen' : 'Locker (Lob)'; b.className = `btn btn-lg ${i ? 'btn-primary' : 'btn-secondary'}`; });
+  } else {
+    btns.forEach((b, i) => { b.dataset.pp = order[i]; delete b.dataset.power; b.textContent = STROKE[order[i]]; b.className = `btn btn-lg ${order[i] === 'fh' ? 'btn-primary' : 'btn-secondary'}`; });
+  }
   $('#feedback').classList.add('hidden');
   $('#scoresMini').innerHTML = g.players.map((p) =>
     `<li class="${g.server && p.id === g.server.id ? 'cur' : ''}"><span class="avatar sm" style="--c:${p.color}">${esc(initial(p.name))}</span><span class="nm">${esc(p.name)}</span><b>${p.total}${tn ? ` <small>${esc(p.pts)}</small>` : ''}</b></li>`).join('');
@@ -319,7 +335,14 @@ function renderPong(s, g) {
 function ppFeedback(r) {
   const out = $('#ppOut');
   const tn = sportNow === 'tennis';
-  if (r.kind === 'hit') {
+  const vb = sportNow === 'volleyball';
+  if (r.kind === 'hit' && vb) {
+    out.innerHTML = `<b>${esc(VB_TYPE[r.type] || 'Treffer')}</b> · ${esc(r.timing)}${r.kmh && (r.type === 'smash' || r.type === 'attack') ? ` · ${r.kmh} km/h` : ''}`;
+    out.className = `pp-out ${r.type === 'mishit' || r.type === 'shank' ? 'bad' : r.type === 'smash' || r.timing === 'Perfekt' ? 'top' : 'good'}`;
+  } else if (r.kind === 'idle' && vb) {
+    out.textContent = 'Der Ball ist gerade nicht bei dir.';
+    out.className = 'pp-out';
+  } else if (r.kind === 'hit') {
     out.innerHTML = r.wrong
       ? `<b>${STROKE[r.stroke]}</b> auf der falschen Seite – komisch getroffen!`
       : `<b>${STROKE[r.stroke]}</b> · ${esc(r.timing)} · ${(tn ? TN_TYPE : TYPE)[r.type] || ''}${r.kmh ? ` · ${r.kmh} km/h` : ''}`;
@@ -334,7 +357,7 @@ function ppFeedback(r) {
     out.textContent = 'Moment … gleich nochmal schwingen.';
     out.className = 'pp-out';
   } else if (r.kind === 'early') {
-    out.textContent = r.serve ? 'Zu früh – warte, bis der Ball ganz oben ist.' : tn ? 'Zu früh – warte, bis der Ball bei dir ist.' : 'Zu früh – warte, bis der Ball aufspringt.';
+    out.textContent = r.serve ? 'Zu früh – warte, bis der Ball ganz oben ist.' : tn || vb ? 'Zu früh – warte, bis der Ball bei dir ist.' : 'Zu früh – warte, bis der Ball aufspringt.';
     out.className = 'pp-out';
   } else if (r.kind === 'late') {
     out.textContent = 'Zu spät!';
@@ -346,15 +369,18 @@ paddle.onStroke = (r) => {
   const s = state;
   if (!s) return;
   navigator.vibrate?.(r.power > 0.7 ? 35 : 18);
-  const txt = `<b>${STROKE[r.stroke]}</b> · Kraft ${Math.round(r.power * 100)} %`;
+  const vb = sportNow === 'volleyball';
+  const txt = vb ? `Schwung · Kraft <b>${Math.round(r.power * 100)} %</b>` : `<b>${STROKE[r.stroke]}</b> · Kraft ${Math.round(r.power * 100)} %`;
   if (s.mode === 'lobby') {
-    const tip = sportNow === 'tennis'
+    const tip = vb
+      ? (r.power >= 0.5 ? 'Fest – Angriff, mit lila Ring ein Schmetterball' : r.power < 0.33 ? 'Locker – Lob über den Block' : 'Mittel – sicherer Angriff')
+      : sportNow === 'tennis'
       ? (r.power > 0.72 ? 'Fest – Power-Schlag und Schmetterball' : r.power < 0.33 ? 'Leicht – langsamer Slice' : 'Mittel – sicherer Grundschlag')
       : (r.power > 0.72 ? 'Fest – gut für Angriff und Schmetterball' : r.power < 0.33 ? 'Leicht – kurzer Schupf' : 'Mittel – sicherer Konter');
     $('#ppPractice').innerHTML = `${txt}<br><span class="note">${tip}</span>`;
     return;
   }
-  if (s.mode === 'game' && (s.game?.kind === 'pingpong' || s.game?.kind === 'tennis')) {
+  if (s.mode === 'game' && ['pingpong', 'tennis', 'volleyball'].includes(s.game?.kind)) {
     net?.send({ t: 'pp', stroke: r.stroke, power: Math.round(r.power * 100) / 100, lat: Math.max(0, (performance.now() - r.t) / 1000) });
     $('#ppOut').innerHTML = txt;
     $('#ppOut').className = 'pp-out';
@@ -365,7 +391,7 @@ for (const b of document.querySelectorAll('[data-pp]')) {
   b.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     navigator.vibrate?.(20);
-    net?.send({ t: 'pp', stroke: b.dataset.pp, power: 0.6, lat: 0 });
+    net?.send({ t: 'pp', stroke: b.dataset.pp, power: Number(b.dataset.power) || 0.6, lat: 0 });
   });
 }
 
