@@ -203,7 +203,7 @@ export class TennisGame {
       return { kind: 'toss' };
     }
     if (this.phase === 'toss' && this.server === pl && this.toss) {
-      const now = this.time - clamp(Number(data.lat) || 0, 0, 0.2);
+      const now = this.time - clamp(Number(data.lat) || 0, 0, 0.4);
       const dt = now - this.toss.ideal;
       if (dt < -SERVE_WIN.max) return { kind: 'early', serve: true };
       this.view.swing(pl.side, 'serve', power);
@@ -213,7 +213,7 @@ export class TennisGame {
     const smashWin = this.win && this.win.side === pl.side && this.win.smash && !this.win.done;
     this.view.swing(pl.side, smashWin ? 'smash' : stroke, power);
     if (this.phase !== 'rally' || !this.win || this.win.side !== pl.side || this.win.done) return { kind: 'idle' };
-    const now = this.time - clamp(Number(data.lat) || 0, 0, 0.2) * this.rate;
+    const now = this.time - clamp(Number(data.lat) || 0, 0, 0.4) * this.rate;
     const dt = now - this.win.t;
     if (dt < -WIN.max) return { kind: 'early' };
     if (dt > WIN.max) return { kind: 'late' };

@@ -178,7 +178,7 @@ export class PongGame {
     if (!pl || pl.cpu || !pl.local) return null;
     const stroke = data.stroke === 'bh' ? 'bh' : 'fh';
     const power = clamp(Number(data.power) || 0, 0, 1);
-    const now = this.time - clamp(Number(data.lat) || 0, 0, 0.2) * this.rate;
+    const now = this.time - clamp(Number(data.lat) || 0, 0, 0.4) * this.rate;
     if (this.phase === 'serve' && this.server === pl) {
       if (this.time - this.serveSince < 0.5) return { kind: 'wait' };
       this.view.swing(pl.side, stroke, power);

@@ -287,6 +287,7 @@ export const PADDLE = {
   start: 260,  // Grad/s: ab hier beginnt ein Schlag
   full: 1350,  // Grad/s: volle Kraft
   cool: 300,   // ms Pause nach einem Schlag
+  hold: 170,   // ms: so lange wartet ein Schwung, ob er nur das Ausholen war
 };
 
 /**
@@ -294,7 +295,7 @@ export const PADDLE = {
  * Vorhand oder Rückhand ergibt sich aus der Drehrichtung um die senkrechte Achse:
  * Rechtshänder-Vorhand zieht von rechts nach links (von oben gesehen gegen den Uhrzeigersinn),
  * die Rückhand von links nach rechts. Bei Linkshändern ist es umgekehrt.
- * onStroke({ stroke: 'fh'|'bh', power, yaw, peak, t }) wird beim Schlag aufgerufen.
+ * onStroke({ stroke: 'fh'|'bh', power, yaw, peak, t }) wird beim Schlag aufgerufen – das Ausholen davor wird verworfen.
  */
 export class PaddleSwing {
   constructor() {
@@ -306,6 +307,8 @@ export class PaddleSwing {
     this.peak = null;
     this.coolUntil = 0;
     this.lastT = 0;
+    this.pending = null;   // fertiger Schwung, der noch ein Ausholen sein könnte
+    this.pendTimer = 0;
     this.onStroke = null;
     this.enabled = false;
   }
@@ -324,9 +327,10 @@ export class PaddleSwing {
     const mag = len(w);
     this.buf.push({ t, raw, w, mag, dt, up: this.up ? [...this.up] : null });
     while (this.buf.length && t - this.buf[0].t > 700) this.buf.shift();
-    if (!this.enabled) return;
+    if (!this.enabled) { this.pending = null; return; }
     if (!this.peak) {
       if (mag > PADDLE.start && t > this.coolUntil) this.peak = { t0: t, t, max: mag };
+      else if (this.pending && t - this.pending.end > PADDLE.hold) this.release(t);
       return;
     }
     if (mag > this.peak.max) { this.peak.max = mag; this.peak.t = t; }
@@ -336,7 +340,6 @@ export class PaddleSwing {
   finish(t) {
     const pk = this.peak;
     this.peak = null;
-    this.coolUntil = t + PADDLE.cool;
     // Beginn der Bewegung suchen (ruhiger Moment davor liefert die Richtung "oben")
     let i0 = this.buf.findIndex((s) => s.t >= pk.t0);
     while (i0 > 0 && this.buf[i0 - 1].mag > 60 && pk.t0 - this.buf[i0 - 1].t < 350) i0--;
@@ -356,7 +359,32 @@ export class PaddleSwing {
     if (this.hand === 'L') fh = !fh;
     if (this.swap) fh = !fh;
     const power = clamp(0.08 + (pk.max - PADDLE.start) / (PADDLE.full - PADDLE.start) * 0.92, 0.08, 1);
-    this.onStroke?.({ stroke: fh ? 'fh' : 'bh', power, yaw: Math.round(yawDeg), peak: Math.round(pk.max), t: pk.t });
+    const r = { stroke: fh ? 'fh' : 'bh', power, yaw: Math.round(yawDeg), peak: Math.round(pk.max), t: pk.t, end: t };
+    // Ausholen und Schlag drehen in entgegengesetzte Richtungen. Darum wird jeder Schwung kurz zurückgehalten:
+    // folgt sofort ein Schwung in die Gegenrichtung, war der erste nur das Ausholen.
+    const pend = this.pending;
+    if (pend) {
+      this.pending = null;
+      const opposite = Math.sign(pend.yaw || 1) !== Math.sign(r.yaw || 1);
+      if (opposite && r.peak >= pend.peak * 0.55) { this.emit(r); return; }     // erster war das Ausholen
+      this.emit(pend);
+      if (opposite) return;                                                    // zweiter war nur das Zurückschwingen
+    }
+    this.pending = r;
+    clearTimeout(this.pendTimer);
+    this.pendTimer = setTimeout(() => { if (this.pending === r && !this.peak) this.release(performance.now()); }, PADDLE.hold + 40);
+  }
+
+  release(t) {
+    const r = this.pending;
+    this.pending = null;
+    if (r) this.emit(r, Math.max(t, r.end));
+  }
+
+  emit(r, t = r.end) {
+    this.coolUntil = Math.max(this.coolUntil, t + PADDLE.cool);
+    const { end, ...out } = r;
+    this.onStroke?.(out);
   }
 
   /** Achsenbelegung wie beim Bowling an den Lage-Sensoren prüfen (nur bei eindeutigem Ergebnis übernehmen). */

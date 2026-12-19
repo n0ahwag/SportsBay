@@ -238,7 +238,7 @@ export class VolleyGame {
     if (!team || team.cpu || !team.local) return null;
     const me = this.ath[team.side + '0'];
     const power = clamp(Number(data.power) || 0, 0, 1);
-    const lat = clamp(Number(data.lat) || 0, 0, 0.2);
+    const lat = clamp(Number(data.lat) || 0, 0, 0.4);
     if (this.phase === 'serve' && this.server === me.key) {
       if (this.time - this.serveSince < 0.5) return { kind: 'wait' };
       this.startToss(me);

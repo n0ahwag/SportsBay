@@ -279,7 +279,7 @@ function handleMessage(clientId, msg) {
       return;
     case 'pp':
       if (me && mode === 'game' && racketGame()) {
-        const r = racketGame().stroke(gid(me), { stroke: msg.stroke, power: Number(msg.power) || 0, lat: Math.min(0.2, Math.max(0, Number(msg.lat) || 0)) + 0.03 });
+        const r = racketGame().stroke(gid(me), { stroke: msg.stroke, power: Number(msg.power) || 0, lat: Math.min(0.37, Math.max(0, Number(msg.lat) || 0)) + 0.03 });
         if (r) net.send(clientId, { t: 'pphit', ...r });
       }
       return;

@@ -1008,11 +1008,14 @@ export class VolleyScene {
   }
 
   stepJump(a, dtg, st) {
+    let crouch = 0;
     if (!a.air && !a.dive && a.land <= 0.05) {
       const pr = st.prep && st.prep.key === a.key ? st.prep : null;
       if (pr && pr.kind === 'attack' && !pr.low && pr.reach !== false && !a.act) {
         const H = clamp(pr.p[1] - REACH, 0, 0.95);
         const tUp = Math.sqrt((2 * H) / GRAV);
+        // kurz in die Knie gehen, dann abspringen
+        if (H > 0.1 && pr.in > tUp) crouch = clamp(1 - (pr.in - tUp) / 0.32, 0, 1);
         if (H > 0.1 && pr.in <= tUp && pr.in > 0.03) this.launch(a, pr.in);
       }
       const bk = st.block && st.block.key === a.key ? st.block : null;
@@ -1034,6 +1037,7 @@ export class VolleyScene {
       if (a.jy <= 0) { a.jy = 0; a.jvy = 0; a.air = false; a.land = 0.2; }
     }
     if (a.land > 0) a.land -= dtg;
+    a.crouch = (a.crouch || 0) + (crouch - (a.crouch || 0)) * (1 - Math.exp(-dtg * (crouch > (a.crouch || 0) ? 14 : 20)));
   }
 
   launch(a, T) {
@@ -1387,10 +1391,19 @@ export class VolleyScene {
       const dir = V(px * 0.3, 0.6, -s * HL * 0.55).sub(this.camPos).normalize();
       const toBall = b && st.ballVisible ? V(b[0], b[1], b[2]).sub(this.camPos).normalize() : null;
       const pr = st.prep && a && st.prep.key === a.key ? st.prep : null;
+      let track = false;
       if (toBall && st.tossKey === this.camKey) { dir.copy(toBall); fast = true; }
       else if (toBall && st.serveKey === this.camKey) dir.y += 0.02;
       else if (toBall && st.inFlight) {
-        if (pr) {
+        if (pr && (pr.kind === 'set' || pr.kind === 'attack')) {
+          // Pritschen und Schmettern: Kopf dreht sich mit dem Ball – auch wenn das Zuspiel von der Seite oder von hinten kommt.
+          // Leicht in Richtung Treffpunkt gemischt, damit der Ball knapp unter der Bildmitte bleibt (nicht hinter der Anzeige oben).
+          const toC = V(pr.p[0], pr.p[1], pr.p[2]).sub(this.camPos).normalize();
+          dir.copy(toBall);
+          if (toC.dot(toBall) > 0.3) dir.lerp(toC, 0.2).normalize();
+          dir.y += 0.06;
+          track = true;
+        } else if (pr) {
           // eigener Ballkontakt steht an: zum Treffpunkt schauen (der Ball fällt von oben ins Bild)
           const toC = V(pr.p[0], pr.p[1], pr.p[2]).sub(this.camPos).normalize();
           if (toC.dot(dir) > -0.2) dir.lerp(toC, 0.35 + 0.45 * clamp(1 - pr.in / 1.2, 0, 1)).normalize();
@@ -1400,13 +1413,31 @@ export class VolleyScene {
           if (toBall.dot(dir) > -0.1) dir.lerp(toBall, w).normalize();
         }
       }
-      dir.y = clamp(dir.y, -0.62, 0.9);
-      this.camLook = this.camPos.clone().addScaledVector(dir.normalize(), 10);
+      dir.normalize();
+      // Kopfdrehung als Winkel glätten: so kann sich der Blick auch weit zur Seite oder nach hinten drehen
+      const yaw = Math.atan2(dir.x, dir.z);
+      const pitch = Math.asin(clamp(dir.y, -0.62, track ? 0.96 : 0.9));
+      if (this.camYaw === undefined || this.camViewKey !== this.camKey) { this.camYaw = yaw; this.camPitch = pitch; this.camViewKey = this.camKey; }
+      const ka = 1 - Math.exp(-dt * (fast ? 11 : track ? 9 : 6));
+      let dy = yaw - this.camYaw;
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      this.camYaw += dy * ka;
+      this.camPitch += (pitch - this.camPitch) * ka;
+      const cp = Math.cos(this.camPitch);
+      const look = V(Math.sin(this.camYaw) * cp, Math.sin(this.camPitch), Math.cos(this.camYaw) * cp);
+      // Ducken vor dem Absprung und beim Landen
+      const crouch = a ? (a.crouch || 0) * 0.24 + Math.max(0, a.land) * 0.6 : 0;
+      this.camPos.y -= crouch;
+      this.camLook = this.camPos.clone().addScaledVector(look, 10);
       // seitlich sanft nachführen, Höhe (Sprung) sofort
       const kp = 1 - Math.exp(-dt * 12);
       this.camera.position.x += (this.camPos.x - this.camera.position.x) * kp;
       this.camera.position.z += (this.camPos.z - this.camera.position.z) * kp;
       this.camera.position.y = this.camPos.y;
+      this.lookCur = this.camLook.clone();
+      this.camera.lookAt(this.lookCur);
+      this.camera.updateMatrixWorld(true);
+      return;
     }
     this.lookCur ??= this.camLook.clone();
     this.lookCur.lerp(this.camLook, fast ? 1 - Math.exp(-dt * 11) : k);
