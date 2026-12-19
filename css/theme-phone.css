@@ -40,3 +40,12 @@ dialog::backdrop { background: rgba(14, 60, 110, 0.35); }
 .pp-out.top { background: linear-gradient(135deg, #fff1b8, #ffd166); color: #7a4b00; font-weight: 700; }
 .pp-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
 .pp-buttons .btn { min-height: 110px; font-size: 20px; }
+
+/* schmale Handys (z. B. iPhone SE) */
+@media (max-width: 380px) {
+  .dpad { --c: 44px; }
+  .ab { height: 136px; }
+  .remote-body { gap: 8px; }
+  .abtn { width: 56px; height: 56px; font-size: 23px; }
+  .ab-key { width: 76px; }
+}
