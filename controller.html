@@ -46,16 +46,17 @@
   <section id="remote" class="card remote hidden">
     <div class="remote-head"><span class="eyebrow">Bildschirm steuern</span><span class="note">Menüs am Bildschirm auswählen</span></div>
     <div class="remote-body">
-      <div class="dpad">
-        <button class="dp up" data-nav="up" aria-label="Hoch"><i data-icon="up"></i></button>
-        <button class="dp left" data-nav="left" aria-label="Links"><i data-icon="left"></i></button>
-        <span class="dp-mid"></span>
-        <button class="dp right" data-nav="right" aria-label="Rechts"><i data-icon="right"></i></button>
-        <button class="dp down" data-nav="down" aria-label="Runter"><i data-icon="down"></i></button>
+      <div class="dpad" role="group" aria-label="Richtungen">
+        <span class="dpad-cross" aria-hidden="true"><i></i></span>
+        <button class="dp dp-up" data-nav="up" aria-label="Hoch"><i data-icon="up"></i></button>
+        <button class="dp dp-left" data-nav="left" aria-label="Links"><i data-icon="left"></i></button>
+        <span class="dp-mid" aria-hidden="true"></span>
+        <button class="dp dp-right" data-nav="right" aria-label="Rechts"><i data-icon="right"></i></button>
+        <button class="dp dp-down" data-nav="down" aria-label="Runter"><i data-icon="down"></i></button>
       </div>
       <div class="ab">
-        <button class="abtn a" data-nav="ok"><b>A</b><span>Auswählen</span></button>
-        <button class="abtn b" data-nav="back"><b>B</b><span>Zurück</span></button>
+        <div class="ab-key ab-b"><button class="abtn b" data-nav="back" aria-label="Zurück">B</button><span>Zurück</span></div>
+        <div class="ab-key ab-a"><button class="abtn a" data-nav="ok" aria-label="Auswählen">A</button><span>Auswählen</span></div>
       </div>
     </div>
   </section>

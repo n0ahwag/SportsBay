@@ -22,17 +22,11 @@ dialog::backdrop { background: rgba(14, 60, 110, 0.35); }
 .switch i { background: #d6e6f5; }
 
 /* Fernbedienung im Konsolen-Stil */
-.remote-head .note { text-align: right; }
-.dp { background: linear-gradient(180deg, #fff, #eaf4fd); border: 2px solid #d3e4f4; color: var(--accent); box-shadow: 0 4px 0 #c3d8ec; }
-.dp-mid { background: #e2eef9; }
-.dp.down, .abtn.down { transform: translateY(3px); box-shadow: 0 1px 0 #c3d8ec; background: #eaf4fd; }
-.abtn { background: linear-gradient(180deg, #fff, #eef5fc); border: 2px solid #d3e4f4; color: var(--text); font-family: var(--display); font-weight: 600; font-size: 17px; box-shadow: 0 4px 0 #c8dbee; }
 .remote-head .note { display: none; }
-.remote-body { gap: 12px; }
-.dpad { grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 52px); flex: none; }
-.ab { flex: 1; min-width: 0; }
-.abtn { width: 100%; padding-right: 10px; }
-.abtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-body { gap: 12px; justify-content: space-around; padding: 4px 0 6px; }
+.dpad-cross { --edge: #d3e4f4; --fill: linear-gradient(180deg, #fff, #eaf4fd); filter: drop-shadow(0 4px 0 #c3d8ec); }
+.dp { color: var(--accent); }
+.dp-mid { background: #e2eef9; box-shadow: inset 0 2px 3px rgba(20, 80, 140, 0.12); }
 
 /* ---------- Tischtennis ---------- */
 .pp-card .note.strong { font-weight: 600; color: var(--text); margin: 2px 0 8px; }

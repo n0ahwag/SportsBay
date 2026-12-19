@@ -510,10 +510,11 @@ for (const b of document.querySelectorAll('[data-nav]')) {
   let timer = null, delay = null;
   const k = b.dataset.nav;
   const send = () => { net?.send({ t: 'nav', k }); navigator.vibrate?.(8); };
-  const stop = () => { clearTimeout(delay); clearInterval(timer); b.classList.remove('down'); };
+  const stop = () => { clearTimeout(delay); clearInterval(timer); b.classList.remove('is-pressed'); };
   b.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    b.classList.add('down');
+    try { b.setPointerCapture(e.pointerId); } catch { /* egal */ }
+    b.classList.add('is-pressed');
     send();
     if (k !== 'ok' && k !== 'back') delay = setTimeout(() => { timer = setInterval(send, 160); }, 380);
   });
